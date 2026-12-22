@@ -1,0 +1,32 @@
+{
+	"schemaVersion": 1,
+	"id": "skymochi",
+	"version": "${version}",
+	"name": "Skymochi",
+	"description": "A Hypixel SkyBlock companion: one session tracker for profit, kills, drops and XP, plus helpers for mining, slayers, dungeons, pets, safari and trophy fishing, and a loadout swap key.",
+	"authors": ["JesperR26"],
+	"contact": {
+		"sources": "https://github.com/JesperR26/skymochi",
+		"issues": "https://github.com/JesperR26/skymochi/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/skymochi/icon.png",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["dev.skymochi.Skymochi"],
+		"modmenu": ["dev.skymochi.ModMenuIntegration"]
+	},
+	"mixins": ["skymochi.mixins.json"],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	},
+	"suggests": {
+		"modmenu": "*"
+	},
+	"breaks": {
+		"loadoutswapper": "*"
+	}
+}

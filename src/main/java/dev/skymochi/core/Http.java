@@ -1,0 +1,39 @@
+package dev.skymochi.core;
+
+import dev.skymochi.Skymochi;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+
+/** Web requests off the game thread. Nothing about the player is sent beyond what is in the address. */
+public final class Http {
+	private static HttpClient client;
+
+	private Http() {
+	}
+
+	private static synchronized HttpClient client() {
+		if (client == null) {
+			client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL)
+				.executor(Executors.newFixedThreadPool(2, r -> {
+					Thread t = new Thread(r, "Skymochi web");
+					t.setDaemon(true);
+					return t;
+				})).build();
+		}
+		return client;
+	}
+
+	public static CompletableFuture<String> get(String url) {
+		HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "Skymochi/" + Skymochi.version())
+			.header("Accept", "application/json").GET().build();
+		return client().sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
+			if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());
+			return r.body();
+		});
+	}
+}

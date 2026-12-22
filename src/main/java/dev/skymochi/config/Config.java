@@ -1,0 +1,379 @@
+package dev.skymochi.config;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import dev.skymochi.Skymochi;
+import dev.skymochi.drops.SlayerData;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.Writer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.fabricmc.loader.api.FabricLoader;
+
+/**
+ * All settings. The loadout, armor HUD and tracker fields keep the names Loadout Swapper 1.1.0 used, which is what
+ * lets the old loadoutswapper.json be read straight into this class.
+ */
+public class Config {
+	public static final int MAX_LOADOUT = 12;
+	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+	private static Config instance = new Config();
+
+	// Loadout swap
+	public boolean enabled = true;
+	public String swapKey = "key.keyboard.unknown";
+	public int setA = 1;
+	public int setB = 2;
+	public int ping = 150;
+	public boolean hideMenu = true;
+	public boolean closeAfterSwap = true;
+	public boolean chatFeedback = true;
+	public int timeout = 2500;
+
+	// Armor HUD
+	public int armorHudRotation = 0;
+	public int armorHudAngle = 25;
+	public boolean armorHudBackground = true;
+	public boolean armorHudFlash = true;
+	public boolean armorHudHideInScreens = true;
+
+	// Overdue tracker
+	public int trackerLines = 5;
+	public int magicFind = 0;
+	public boolean autoMagicFind = true;
+	public Set<String> trackedDrops = null;
+	/** 0 rarest first, 1 most overdue first. */
+	public int trackerSort = 1;
+	public boolean overdueAlert = true;
+	public int overdueAlertPercent = 90;
+
+	public Map<String, HudPos> hud = new LinkedHashMap<>();
+	public Look look = new Look();
+	public Session session = new Session();
+	public Mining mining = new Mining();
+	public Dungeons dungeons = new Dungeons();
+	public Slayer slayer = new Slayer();
+	public Pets pets = new Pets();
+	public Goals goals = new Goals();
+	public Safari safari = new Safari();
+	public Fishing fishing = new Fishing();
+	public Zoom zoom = new Zoom();
+	public Crimson crimson = new Crimson();
+	public Boards boards = new Boards();
+	public Alerts alerts = new Alerts();
+	public Prices prices = new Prices();
+
+	public static class Session {
+		public boolean pauseWhenIdle = true;
+		public int idleSeconds = 90;
+		public boolean keepBetweenRestarts = true;
+		public boolean showProfit = true;
+		public boolean showKills = true;
+		public boolean showXp = true;
+		public boolean showGoal = true;
+		public boolean showDrops = true;
+		public boolean showOverdue = true;
+		public boolean showItems = false;
+		public int dropLines = 3;
+		public int overdueLines = 3;
+		public int itemLines = 4;
+		/** Empty means pick the activity automatically. */
+		public String pinned = "";
+	}
+
+	public static class Mining {
+		public boolean ticksHud = true;
+		public boolean autoSpeed = true;
+		public int manualSpeed = 1500;
+		public int gemstoneSpeed = 0;
+		public int metalSpeed = 0;
+		public int oreSpeed = 0;
+		public int boostPercent = 0;
+		public boolean shaftAlert = true;
+		public boolean shaftSound = true;
+		public Set<String> shaftTypes = new LinkedHashSet<>(List.of("Jasper", "Opal"));
+		public Set<String> shaftCorpses = new LinkedHashSet<>(List.of("Vanguard", "Tungsten", "Umber"));
+		public boolean crystalAlwaysWorth = true;
+		public int minCorpses = 3;
+		/** 0 any rule may match, 1 the gemstone and the corpses must both match. */
+		public int shaftRule = 0;
+		public boolean campfire = true;
+		/** 0 Jasper and crystal shafts, 1 every shaft. */
+		public int campfireScope = 0;
+		/** 0 corpses you opened, 1 corpses in the shaft. */
+		public int campfireCount = 0;
+		public String campfire12 = "50";
+		public String campfire3 = "40, 60";
+		public String campfire4 = "30, 50, 70";
+		public boolean nucleus = true;
+		public boolean nucleusAlert = true;
+		public int waypointReach = 5;
+		public boolean waypointsLoop = true;
+		public boolean bal = true;
+	}
+
+	public static class Dungeons {
+		public boolean chestProfit = true;
+		public boolean includeEssence = true;
+		public boolean kismet = false;
+		public int chestCost = 0;
+		public boolean key = false;
+	}
+
+	public static class Slayer {
+		public boolean countMagicFind = true;
+		public boolean timers = true;
+		public int averageOver = 20;
+	}
+
+	public static class Pets {
+		/** Use the Pet Growth stat from the tab list when it is there. */
+		public boolean autoGrowth = true;
+		public int taming = 60;
+		/** Beastmaster Crest bonus in hundredths of a percent, so 105 is +1.05%. */
+		public int crest = 0;
+		public int expBoost = 0;
+		public int falcon = 0;
+		public boolean diana = false;
+		public int otherGrowth = 0;
+		public int wisdom = 0;
+		public String skill = "Combat";
+		public String plan = "GOLDEN_DRAGON";
+		public String planRarity = "LEGENDARY";
+		public int planLevel = 1;
+		public Map<String, Integer> xpPerHour = new LinkedHashMap<>();
+		public boolean useMeasuredXp = true;
+		public boolean ruleCheck = true;
+		public boolean learnFromAutopet = true;
+		public Map<String, String> expected = new LinkedHashMap<>();
+		public int minProfit = 0;
+	}
+
+	public static class Goals {
+		public List<Goal> list = new ArrayList<>();
+		public boolean countPurse = true;
+		public long bank = 0;
+		public int manualPerHour = 0;
+	}
+
+	public static class Goal {
+		public String id;
+		public String name;
+		public int amount = 1;
+		/** Used instead of the market price when above zero. */
+		public double customPrice = 0;
+	}
+
+	public static class Safari {
+		public boolean widget = true;
+		public boolean checklist = true;
+		public boolean alertGuaranteed = true;
+		public boolean onlyMissing = false;
+		public boolean allBiomes = false;
+	}
+
+	public static class Fishing {
+		public Set<String> wantFish = new LinkedHashSet<>();
+		public Set<String> wantFrogs = new LinkedHashSet<>();
+		public Set<String> have = new LinkedHashSet<>();
+		public int mana = 1200;
+		public int minTier = 3;
+		public boolean onlyMissing = false;
+		public boolean goldenTimer = true;
+	}
+
+	public static class Zoom {
+		public boolean etherwarp = true;
+		public int percent = 300;
+		public boolean smooth = true;
+		public boolean slowMouse = true;
+		public boolean requireSneak = true;
+		public String key = "key.keyboard.unknown";
+	}
+
+	public static class Crimson {
+		public int set = 0;
+		public int piece = 0;
+		public int fromTier = 0;
+		public int fromStars = 0;
+		public int toTier = 1;
+		public int toStars = 5;
+		public long fieryFee = 0;
+		public long infernalFee = 0;
+	}
+
+	public static class Boards {
+		public boolean online = true;
+		public boolean showOwnRank = true;
+		public String last = "networth-normal";
+		public String profileId = "";
+	}
+
+	public static class Alerts {
+		public boolean onScreen = true;
+		public boolean sound = true;
+		public boolean chat = true;
+		public int seconds = 4;
+	}
+
+	public static class Prices {
+		public boolean online = true;
+		public int refreshMinutes = 10;
+		public int taxTenths = 13;
+	}
+
+	public static Config get() {
+		return instance;
+	}
+
+	public static Path dir() {
+		return FabricLoader.getInstance().getConfigDir().resolve("skymochi");
+	}
+
+	public static void load() {
+		Path file = dir().resolve("config.json");
+		Path old = FabricLoader.getInstance().getConfigDir().resolve("loadoutswapper.json");
+		if (Files.exists(file)) {
+			Config loaded = read(file);
+			if (loaded != null) {
+				instance = loaded;
+			} else {
+				backup(file);
+			}
+		} else if (Files.exists(old)) {
+			Config migrated = read(old);
+			if (migrated != null) {
+				instance = migrated;
+				instance.adoptOldHud(old);
+				Skymochi.LOGGER.info("Imported settings from {}", old.getFileName());
+			}
+		}
+		instance.clamp();
+		save();
+	}
+
+	private static Config read(Path file) {
+		try (Reader r = Files.newBufferedReader(file)) {
+			return GSON.fromJson(r, Config.class);
+		} catch (Exception e) {
+			Skymochi.LOGGER.warn("Could not read {}, using defaults", file, e);
+			return null;
+		}
+	}
+
+	/** Keeps an unreadable file so a typo never costs anyone their settings. */
+	static void backup(Path file) {
+		try {
+			Files.copy(file, file.resolveSibling(file.getFileName() + ".broken"), StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			Skymochi.LOGGER.warn("Could not back up {}", file, e);
+		}
+	}
+
+	private void adoptOldHud(Path old) {
+		try (Reader r = Files.newBufferedReader(old)) {
+			JsonObject o = GSON.fromJson(r, JsonObject.class);
+			adopt(o, "armor", "armorHud", "armorHud");
+			// The old tracker is now part of the session panel, so that takes over its spot.
+			adopt(o, "session", "dropTracker", "tracker");
+		} catch (Exception e) {
+			Skymochi.LOGGER.warn("Could not import the old HUD layout", e);
+		}
+	}
+
+	private void adopt(JsonObject o, String id, String onKey, String prefix) {
+		if (!o.has(prefix + "X") || !o.has(prefix + "Y")) return;
+		HudPos p = new HudPos(!o.has(onKey) || o.get(onKey).getAsBoolean(), o.get(prefix + "X").getAsFloat(), o.get(prefix + "Y").getAsFloat());
+		if (o.has(prefix + "Scale")) p.scale = o.get(prefix + "Scale").getAsFloat();
+		hud.put(id, p);
+	}
+
+	public static void save() {
+		instance.clamp();
+		write(dir().resolve("config.json"), instance);
+	}
+
+	/** Writes to a temporary file first, so a crash mid-save cannot leave half a file. */
+	public static void write(Path file, Object value) {
+		try {
+			Files.createDirectories(file.getParent());
+			Path tmp = file.resolveSibling(file.getFileName() + ".tmp");
+			try (Writer w = Files.newBufferedWriter(tmp)) {
+				GSON.toJson(value, w);
+			}
+			Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING);
+		} catch (IOException e) {
+			Skymochi.LOGGER.warn("Could not save {}", file, e);
+		}
+	}
+
+	/** Reads a data file, or returns null when it is missing or broken. */
+	public static <T> T readData(String name, Class<T> type) {
+		Path file = dir().resolve(name);
+		if (!Files.exists(file)) return null;
+		try (Reader r = Files.newBufferedReader(file)) {
+			return GSON.fromJson(r, type);
+		} catch (Exception e) {
+			Skymochi.LOGGER.warn("Could not read {}", file, e);
+			backup(file);
+			return null;
+		}
+	}
+
+	public Set<String> trackedDropsOrDefault() {
+		if (trackedDrops == null) trackedDrops = new LinkedHashSet<>(SlayerData.defaultTracked());
+		return trackedDrops;
+	}
+
+	private void clamp() {
+		setA = Math.clamp(setA, 1, MAX_LOADOUT);
+		setB = Math.clamp(setB, 1, MAX_LOADOUT);
+		ping = Math.clamp(ping, 0, 1000);
+		timeout = Math.clamp(timeout, 500, 10000);
+		if (swapKey == null || swapKey.isBlank()) swapKey = "key.keyboard.unknown";
+		armorHudRotation = Math.clamp(armorHudRotation, 0, 2);
+		armorHudAngle = Math.clamp(armorHudAngle, -180, 180);
+		trackerLines = Math.clamp(trackerLines, 1, 12);
+		trackerSort = Math.clamp(trackerSort, 0, 1);
+		overdueAlertPercent = Math.clamp(overdueAlertPercent, 50, 99);
+		magicFind = Math.clamp(magicFind, 0, 2000);
+		if (hud == null) hud = new LinkedHashMap<>();
+		hud.values().removeIf(p -> p == null);
+		hud.values().forEach(HudPos::clamp);
+		if (look == null) look = new Look();
+		look.clamp();
+		if (session == null) session = new Session();
+		if (mining == null) mining = new Mining();
+		if (dungeons == null) dungeons = new Dungeons();
+		if (slayer == null) slayer = new Slayer();
+		if (pets == null) pets = new Pets();
+		if (pets.xpPerHour == null) pets.xpPerHour = new LinkedHashMap<>();
+		if (pets.expected == null) pets.expected = new LinkedHashMap<>();
+		if (goals == null) goals = new Goals();
+		if (goals.list == null) goals.list = new ArrayList<>();
+		goals.list.removeIf(g -> g == null || g.id == null);
+		if (safari == null) safari = new Safari();
+		if (fishing == null) fishing = new Fishing();
+		if (zoom == null) zoom = new Zoom();
+		if (crimson == null) crimson = new Crimson();
+		if (boards == null) boards = new Boards();
+		if (alerts == null) alerts = new Alerts();
+		if (prices == null) prices = new Prices();
+		session.idleSeconds = Math.clamp(session.idleSeconds, 15, 600);
+		slayer.averageOver = Math.clamp(slayer.averageOver, 3, 100);
+		zoom.percent = Math.clamp(zoom.percent, 110, 1000);
+		if (zoom.key == null) zoom.key = "key.keyboard.unknown";
+		alerts.seconds = Math.clamp(alerts.seconds, 1, 15);
+		prices.refreshMinutes = Math.clamp(prices.refreshMinutes, 5, 120);
+		prices.taxTenths = Math.clamp(prices.taxTenths, 0, 100);
+	}
+}

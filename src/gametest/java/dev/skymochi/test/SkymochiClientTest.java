@@ -1,0 +1,516 @@
+package dev.skymochi.test;
+
+import com.mojang.authlib.GameProfile;
+import dev.skymochi.config.Config;
+import dev.skymochi.core.Prices;
+import dev.skymochi.core.Sky;
+import dev.skymochi.drops.DropTracker;
+import dev.skymochi.dungeon.DungeonTracker;
+import dev.skymochi.fishing.TrophyLog;
+import dev.skymochi.gui.MainScreen;
+import dev.skymochi.gui.Tab;
+import dev.skymochi.gui.Theme;
+import dev.skymochi.gui.tabs.Tabs;
+import dev.skymochi.hud.AlertHud;
+import dev.skymochi.hud.Hud;
+import dev.skymochi.hud.HudEditScreen;
+import dev.skymochi.hud.HudWidget;
+import dev.skymochi.leaderboard.Boards;
+import dev.skymochi.mining.Mineshafts;
+import dev.skymochi.mining.MiningBlock;
+import dev.skymochi.mining.MiningSpeed;
+import dev.skymochi.mining.Nucleus;
+import dev.skymochi.pets.PetWatch;
+import dev.skymochi.rng.RngMeters;
+import dev.skymochi.safari.Safari;
+import dev.skymochi.session.Activity;
+import dev.skymochi.session.SessionEngine;
+import dev.skymochi.skills.Skills;
+import dev.skymochi.slayer.SlayerTracker;
+import dev.skymochi.zoom.Zoom;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
+import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
+import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import org.lwjgl.glfw.GLFW;
+
+/** Plays through every feature against a pretend SkyBlock server. */
+public class SkymochiClientTest implements FabricClientGameTest {
+	private static final List<String> FAILED = new ArrayList<>();
+	private ClientGameTestContext c;
+	private TestSingleplayerContext world;
+
+	@Override
+	public void runTest(ClientGameTestContext context) {
+		try {
+			play(context);
+		} catch (ReflectiveOperationException e) {
+			throw new AssertionError(e);
+		}
+		if (!FAILED.isEmpty()) throw new AssertionError("Failed: " + String.join("; ", FAILED));
+	}
+
+	private void play(ClientGameTestContext context) throws ReflectiveOperationException {
+		c = context;
+		c.runOnClient(mc -> {
+			Config.get().prices.online = false;
+			Config.get().boards.online = false;
+			mc.options.guiScale().set(2);
+			mc.resizeGui();
+		});
+		menuFromTitle();
+		try (TestSingleplayerContext w = c.worldBuilder().create()) {
+			world = w;
+			w.getConnection().waitForChunksRender();
+			command("scoreboard objectives add sb dummy \"SKYBLOCK\"");
+			command("scoreboard objectives setdisplay sidebar sb");
+			prices();
+			// Both halves can run at the same time in two game folders.
+			String part = System.getProperty("skymochi.test", "all");
+			if (!part.equals("menus")) {
+				loadoutSwap();
+				slayer();
+				dungeon();
+				mineshaft();
+				miningTicks();
+				nucleus();
+				bal();
+				safari();
+				fishing();
+				pets();
+				zoom();
+			}
+			if (!part.equals("features")) {
+				tab("Area: The End", " Mining Speed: ⸕2,431", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
+				sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,000,000");
+				tabs();
+				clicks();
+				leaderboard();
+				picture();
+				looks();
+				if (Boolean.getBoolean("skymochi.test.online")) online();
+			}
+		}
+	}
+
+	// ---- pretend server ----
+
+	private void command(String s) {
+		world.getServer().runCommand(s);
+	}
+
+	private void sidebar(String... lines) {
+		command("scoreboard players reset * sb");
+		int score = 15;
+		for (String l : lines) {
+			command("scoreboard players set line" + score + " sb " + score);
+			command("scoreboard players display name line" + score + " sb " + quote(l));
+			score--;
+		}
+		settle();
+	}
+
+	private static String quote(String s) {
+		return "\"" + s.replace("\"", "\\\"") + "\"";
+	}
+
+	private void chat(String s) {
+		command("tellraw @a " + quote(s));
+		settle();
+	}
+
+	private void actionBar(String s) {
+		world.getServer().runOnServer(x -> x.getPlayerList().broadcastSystemMessage(Component.literal(s), true));
+		settle();
+	}
+
+	private void settle() {
+		world.getConnection().waitForClientboundPackets();
+		c.waitTicks(6);
+	}
+
+	/** Hypixel fills the tab list with fake players whose names are the lines. */
+	@SuppressWarnings("unchecked")
+	private void tab(String... lines) throws ReflectiveOperationException {
+		c.runOnClient(mc -> {
+			Collection<PlayerInfo> listed = (Collection<PlayerInfo>) field(ClientPacketListener.class, "listedPlayers").get(mc.getConnection());
+			listed.removeIf(p -> p.getProfile().name().startsWith("tab"));
+			int order = 1000;
+			for (String l : lines) {
+				PlayerInfo p = new PlayerInfo(new GameProfile(UUID.randomUUID(), "tab" + order), false);
+				p.setTabListDisplayName(Component.literal(l));
+				p.setTabListOrder(order--);
+				listed.add(p);
+			}
+		});
+		c.waitTicks(6);
+	}
+
+	private static Field field(Class<?> type, String name) throws ReflectiveOperationException {
+		Field f = type.getDeclaredField(name);
+		f.setAccessible(true);
+		return f;
+	}
+
+	private void open(String title, ItemStack... items) {
+		world.getServer().runOnServer(s -> FakeSkyblock.open(s.getPlayerList().getPlayers().getFirst(), title, List.of(items), slot -> {
+		}));
+		settle();
+	}
+
+	private void close() {
+		c.runOnClient(mc -> mc.player.closeContainer());
+		c.waitTicks(4);
+	}
+
+	private void hold(ItemStack s) {
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(EquipmentSlot.MAINHAND, s));
+		settle();
+	}
+
+	/** Collects failures, so one run shows everything that is wrong. */
+	private static void check(boolean ok, String what) {
+		if (!ok) FAILED.add(what);
+	}
+
+	/** Gives the client up to two seconds to catch up with the server. */
+	private void checkClient(String what, java.util.function.BooleanSupplier ok) {
+		for (int i = 0; i < 40; i++) {
+			if (c.computeOnClient(mc -> {
+				try {
+					return ok.getAsBoolean();
+				} catch (NullPointerException e) {
+					return false;
+				}
+			})) return;
+			c.waitTick();
+		}
+		check(false, what);
+	}
+
+	private void shot(String name) {
+		c.waitTicks(12);
+		c.takeScreenshot(name);
+	}
+
+	// ---- tests ----
+
+	private void menuFromTitle() {
+		c.setScreen(() -> new MainScreen(null));
+		shot("title-menu");
+		c.setScreen(() -> null);
+	}
+
+	private void prices() {
+		c.runOnClient(mc -> Prices.set(Map.ofEntries(Map.entry("JUDGEMENT_CORE", 180e6), Map.entry("NULL_SPHERE", 9_000.0), Map.entry("HYPERION", 1.1e9),
+			Map.entry("NECRON_HANDLE", 900e6), Map.entry("RECOMBOBULATOR_3000", 8e6), Map.entry("ESSENCE_WITHER", 3000.0), Map.entry("ESSENCE_CRIMSON", 1500.0),
+			Map.entry("KUUDRA_TEETH", 60_000.0), Map.entry("HEAVY_PEARL", 90_000.0), Map.entry("ATTRIBUTE_SHARD_DEVOURING_SPREAD", 700_000.0), Map.entry("LVL_1_LEGENDARY_GRIFFIN", 20e6),
+			Map.entry("LVL_100_LEGENDARY_GRIFFIN", 62e6), Map.entry("LVL_1_LEGENDARY_ENDERMAN", 45e6), Map.entry("LVL_100_LEGENDARY_ENDERMAN", 71e6),
+			Map.entry("LVL_1_LEGENDARY_GOLDEN_DRAGON", 603e6), Map.entry("LVL_200_LEGENDARY_GOLDEN_DRAGON", 785e6))));
+		check(c.computeOnClient(mc -> Prices.ready()), "prices are set");
+	}
+
+	private void loadoutSwap() {
+		c.runOnClient(mc -> {
+			Config.get().swapKey = "key.keyboard.r";
+			Config.get().setA = 1;
+			Config.get().setB = 3;
+			Config.get().ping = 50;
+			dev.skymochi.swap.SwapHandler.start(mc);
+		});
+		c.waitFor(mc -> !dev.skymochi.swap.SwapHandler.isActive(), 100);
+		settle();
+		check(FakeSkyblock.equipped == 3, "the hidden menu equips loadout 3, was " + FakeSkyblock.equipped);
+		check(c.computeOnClient(mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu), "the menu is closed again");
+		c.runOnClient(dev.skymochi.swap.SwapHandler::start);
+		c.waitFor(mc -> !dev.skymochi.swap.SwapHandler.isActive(), 100);
+		settle();
+		check(FakeSkyblock.equipped == 1, "a second press swaps back");
+	}
+
+	private void slayer() throws ReflectiveOperationException {
+		tab("Area: The End", "Profile: Mango", " Magic Find: ✯212", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
+		sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,000,000", "§fSlayer Quest", "§5Voidgloom Seraph IV", "§7(§e10§7/§c22 Kills)");
+		checkClient("SkyBlock is detected", Sky::onSkyblock);
+		checkClient("the purse is read", () -> Sky.purse() == 1_000_000);
+		checkClient("a slayer quest is a slayer session", () -> SessionEngine.activity() == Activity.SLAYER);
+		chat("  §a§lSLAYER QUEST STARTED!");
+		c.waitTicks(40);
+		sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,050,000", "§fSlayer Quest", "§5Voidgloom Seraph IV", "§eSlay the boss!");
+		c.waitTicks(40);
+		actionBar("§c5,000/5,000❤     §3+207.5 Combat (5,183,244/0)     §b500/500✎");
+		chat("  §a§lSLAYER QUEST COMPLETE!");
+		chat("§b§lCRAZY RARE DROP! §r§7(§r§5Judgement Core§r§7) §b(+212% §b✯ Magic Find)");
+		checkClient("the boss is counted", () -> SessionEngine.session(Activity.SLAYER).kills == 1);
+		checkClient("the drop resets its counter", () -> DropTracker.counter("JUDGEMENT_CORE").kills == 0 && DropTracker.counter("JUDGEMENT_CORE").dropped == 1);
+		checkClient("magic find is read", () -> Config.get().magicFind == 212);
+		checkClient("spawn and kill are timed", () -> SlayerTracker.spawnSeconds() > 1 && SlayerTracker.killSeconds() > 1);
+		checkClient("combat xp is counted", () -> Skills.perHour("Combat") > 0);
+		c.runOnClient(mc -> {
+			for (int i = 0; i < 400; i++) SessionEngine.tick(mc);
+			Config.Goal g = new Config.Goal();
+			g.id = "HYPERION";
+			g.name = "Hyperion";
+			Config.get().goals.list.add(g);
+		});
+		shot("hud-slayer");
+	}
+
+	private void dungeon() throws ReflectiveOperationException {
+		tab("Dungeon: Catacombs");
+		sidebar("§7Late Winter 1st", " §7⏣ §cThe Catacombs §7(M7)", "Purse: §61,050,000");
+		checkClient("a dungeon session starts", () -> SessionEngine.activity() == Activity.DUNGEON);
+		checkClient("the floor is read", () -> DungeonTracker.floor().equals("M7"));
+		open("(1/2) Catacombs (M7) RNG Meter", FakeSkyblock.item(Items.STICK, "§6Necron's Handle", "§7Odds: §d§lRNGesus Incarnate §7(§b0.12%§7)", "§7Dungeon Score: §d12,000§5/§d500k"),
+			FakeSkyblock.item(Items.PLAYER_HEAD, "§6Recombobulator 3000", "§7Odds: §9Rare §7(§b12%§7)"));
+		c.runOnClient(mc -> check(!RngMeters.get("Catacombs M7").complete(), "one page of two is not a full scan"));
+		close();
+		open("(2/2) Catacombs (M7) RNG Meter", FakeSkyblock.item(Items.PAPER, "§5Wither Shield", "§7Odds: §5Crazy Rare §7(§b1%§7)"));
+		close();
+		checkClient("both pages are read", () -> RngMeters.get("Catacombs M7").complete() && RngMeters.get("Catacombs M7").items.size() == 3);
+		checkClient("odds become coins", () -> DungeonTracker.profitPerRun("M7") > 1_500_000);
+		open("Master Catacombs - Floor VII", FakeSkyblock.item(Items.PLAYER_HEAD, "§5Obsidian", "§7Contents", "§6Recombobulator 3000", "§dWither Essence §8x12", "", "§7Cost",
+				"§61,000,000 Coins", "", "§eClick to open!"), FakeSkyblock.item(Items.PLAYER_HEAD, "§8Bedrock", "§7Contents", "§6Necron's Handle", "", "§7Cost", "§62,000,000 Coins"),
+			FakeSkyblock.item(Items.PLAYER_HEAD, "§fWood", "§7Contents", "§dWither Essence §8x5", "", "§7Cost", "§aFREE"));
+		checkClient("chests are listed best first", () -> DungeonTracker.shown().size() == 3 && DungeonTracker.shown().getFirst().name.equals("Bedrock")
+			&& Math.abs(DungeonTracker.shown().get(0).profit() - 898e6 * 1) < 20e6);
+		shot("chest-profit");
+		close();
+	}
+
+	private void mineshaft() throws ReflectiveOperationException {
+		tab("Area: Mineshaft", " Mining Speed: ⸕2,431", "Frozen Corpses:", " Lapis: LOOTED", " Umber: NOT LOOTED", " Vanguard: NOT LOOTED");
+		sidebar("§712/22/26 §8m12A JASP_C", " §7⏣ §bGlacite Mineshafts", "Purse: §61,050,000", "§fCold: §b-52❄");
+		checkClient("the shaft is recognised", () -> Mineshafts.inside() && Mineshafts.type().label().equals("Jasper Crystal shaft"));
+		checkClient("it is worth it", () -> Mineshafts.verdict().worth());
+		checkClient("the campfire plan follows the opened corpse", () -> Mineshafts.plan().equals(List.of(50)));
+		checkClient("cold is read", () -> Sky.cold() == 52);
+		c.waitTicks(10);
+		check(!c.computeOnClient(mc -> AlertHud.showing()).isEmpty(), "an alert is on screen");
+		shot("hud-mineshaft");
+	}
+
+	private void miningTicks() throws ReflectiveOperationException {
+		sidebar("§712/22/26 §8m12A JASP_C", " §7⏣ §bGlacite Mineshafts", "Purse: §61,050,000");
+		command("execute at @p positioned ~ ~1.6 ~ run setblock ^ ^ ^2 minecraft:magenta_stained_glass");
+		checkClient("the block is recognised", () -> MiningSpeed.current() == MiningBlock.JASPER);
+		checkClient("speed comes from the tab list", () -> MiningSpeed.live() && MiningSpeed.on(MiningBlock.JASPER) == 2431);
+		c.runOnClient(mc -> AlertHud.clear());
+		shot("hud-mining-ticks");
+		command("execute at @p positioned ~ ~1.6 ~ run setblock ^ ^ ^2 minecraft:air");
+	}
+
+	private void nucleus() throws ReflectiveOperationException {
+		tab("Area: Crystal Hollows", " Mining Speed: ⸕2,431");
+		sidebar("§712/22/26 §8m12A", " §7⏣ §5Jungle", "Purse: §61,050,000");
+		c.runOnClient(mc -> Nucleus.importRoute((int) mc.player.getX() + 6 + " " + (int) mc.player.getY() + " " + (int) mc.player.getZ() + " Automaton 1\n"
+			+ ((int) mc.player.getX() + 20) + " " + (int) mc.player.getY() + " " + ((int) mc.player.getZ() + 6) + " Automaton 2"));
+		c.runOnClient(mc -> mc.player.setYRot(-90));
+		check(c.computeOnClient(mc -> Nucleus.route().size()) == 2, "the route is imported");
+		shot("hud-nucleus");
+		c.runOnClient(mc -> Nucleus.clearCustom());
+	}
+
+	private void bal() {
+		command("execute at @p run summon armor_stand ~3 ~ ~ {CustomName:\"§e﴾ §c§lBal §a143§f/§a200§c❤ §e﴿\",CustomNameVisible:1b,Invulnerable:1b}");
+		settle();
+		checkClient("Bal is seen", () -> dev.skymochi.mining.Bal.near() && dev.skymochi.mining.Bal.health() == 143);
+		shot("hud-bal");
+		command("kill @e[type=armor_stand]");
+	}
+
+	private void safari() throws ReflectiveOperationException {
+		tab("Area: Safari", "Profile: Mango");
+		sidebar("§712/22/26 §8m12A", " §7⏣ §aCavern", "Purse: §61,050,000");
+		hold(FakeSkyblock.skyblock(Items.HEART_OF_THE_SEA, "§aCritter Capsule", "CRITTER_CAPSULE", t -> {
+		}).copyWithCount(10));
+		command("execute at @p run summon armor_stand ^ ^ ^4 {CustomName:\"§5Gemzie\",CustomNameVisible:1b,NoGravity:1b}");
+		settle();
+		checkClient("the critter in front is found", () -> Safari.target() != null && Safari.target().name().equals("Gemzie"));
+		checkClient("capsules are counted", () -> Safari.capsules() == 10);
+		hold(FakeSkyblock.skyblock(Items.HEART_OF_THE_SEA, "§aCritter Capsule", "CRITTER_CAPSULE", t -> {
+		}).copyWithCount(9));
+		c.waitTicks(200);
+		checkClient("a lost capsule is a failed try", () -> Safari.log().failed("Gemzie") == 1);
+		shot("hud-safari-try");
+		c.runOnClient(mc -> {
+			for (int i = 0; i < 3; i++) Safari.log().thrown("Gemzie", false, System.currentTimeMillis() - 20_000);
+		});
+		c.waitTicks(4);
+		checkClient("the fifth hit is guaranteed", () -> Safari.target().rarity().chance(Safari.log().failed("Gemzie")) == 1);
+		shot("hud-safari");
+		chat("§a§lCAPTURE! §7You caught a §5Gemzie §7and gained §b2x Gemzie Shard§7!");
+		checkClient("the catch is on the list", () -> Safari.log().count("Gemzie") == 1 && Safari.totals().get("Gemzie") == 1);
+		checkClient("the shards are worth money", () -> SessionEngine.session(Activity.SAFARI).profit(Prices::sell) > 1_000_000);
+		shot("hud-safari-caught");
+		command("kill @e[type=armor_stand]");
+		hold(ItemStack.EMPTY);
+	}
+
+	private void fishing() throws ReflectiveOperationException {
+		tab("Area: Crimson Isle");
+		sidebar("§712/22/26 §8m12A", " §7⏣ §cBlazing Volcano", "Purse: §61,050,000");
+		chat("§6§lTROPHY FISH! §bYou caught a §9Volcanic Stonefish §6§lGOLD§b!");
+		checkClient("the trophy is logged", () -> TrophyLog.count("Volcanic Stonefish", 2) == 1);
+		checkClient("a fishing session starts", () -> SessionEngine.activity() == Activity.FISHING);
+		c.runOnClient(mc -> field(TrophyLog.class, "lastHook").set(null, System.currentTimeMillis()));
+		c.runOnClient(mc -> field(TrophyLog.class, "fishingSince").set(null, System.currentTimeMillis() - 9 * 60_000));
+		shot("hud-fishing");
+	}
+
+	private void pets() throws ReflectiveOperationException {
+		tab("Area: Catacombs", " Pet Growth: 74", "Pet:", " [Lvl 100] Golden Dragon");
+		sidebar("§712/22/26 §8m12A", " §7⏣ §cThe Catacombs §7(M7)", "Purse: §61,050,000");
+		chat("§cAutopet §eequipped your §7[Lvl 100] §6Golden Dragon§e! §a§lVIEW RULE");
+		checkClient("the rule is learned", () -> PetWatch.expected(Activity.DUNGEON).equals(List.of("Golden Dragon")) && !PetWatch.wrong());
+		tab("Area: Catacombs", " Pet Growth: 74", "Pet:", " [Lvl 100] Rabbit");
+		checkClient("another pet is wrong", PetWatch::wrong);
+		c.runOnClient(mc -> AlertHud.clear());
+		// The warning waits a few real seconds, and test ticks can run faster than that.
+		c.waitFor(mc -> AlertHud.showing().contains("Wrong pet"), 2000);
+		c.runOnClient(mc -> Hud.setOn("pet", true));
+		shot("hud-pet");
+		checkClient("growth comes from the tab list", () -> PetWatch.growth("Combat") == 74);
+	}
+
+	private void zoom() {
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SHOVEL, "§5Aspect of the Void", "ASPECT_OF_THE_VOID", t -> t.putInt("ethermerge", 1)));
+		c.waitTicks(10);
+		checkClient("no zoom while standing", () -> !Zoom.active());
+		c.getInput().holdKey(o -> o.keyShift);
+		c.waitTicks(20);
+		checkClient("sneaking zooms in", () -> Zoom.active() && Math.abs(Zoom.factor() - 3) < 0.05);
+		checkClient("the mouse is slowed", () -> Math.abs(Zoom.mouse(3) - 1) < 0.05);
+		shot("zoom");
+		c.getInput().releaseKey(o -> o.keyShift);
+		c.waitTicks(20);
+		checkClient("letting go zooms out", () -> !Zoom.active());
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SHOVEL, "§5Aspect of the Void", "ASPECT_OF_THE_VOID", t -> {
+		}));
+		c.getInput().holdKey(o -> o.keyShift);
+		c.waitTicks(20);
+		checkClient("without Etherwarp there is no zoom", () -> !Zoom.active());
+		c.getInput().releaseKey(o -> o.keyShift);
+	}
+
+	private void tabs() throws ReflectiveOperationException {
+		hold(FakeSkyblock.skyblock(Items.GOLDEN_HELMET, "§6Hot Crimson Helmet", "HOT_CRIMSON_HELMET", t -> t.putInt("upgrade_level", 3)));
+		c.runOnClient(mc -> Config.get().pets.xpPerHour.put("Combat", 1_500_000));
+		for (Tab t : c.computeOnClient(mc -> Tabs.all())) {
+			c.setScreen(() -> new MainScreen(null, t.name));
+			shot("tab-" + t.name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-"));
+			// Scroll through the whole page, so every row is drawn once.
+			int w = c.computeOnClient(mc -> mc.getWindow().getScreenWidth());
+			int h = c.computeOnClient(mc -> mc.getWindow().getScreenHeight());
+			c.getInput().setCursorPos(w * 0.6, h * 0.5);
+			for (int i = 0; i < 4; i++) {
+				c.getInput().scroll(-9);
+				c.waitTicks(6);
+				if (i < 3 && Boolean.getBoolean("skymochi.test.pages")) shot("tab-" + t.name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-") + "-" + (i + 2));
+			}
+		}
+		for (HudWidget x : c.computeOnClient(mc -> Hud.all())) c.runOnClient(mc -> Hud.setOn(x.id, true));
+		c.setScreen(() -> new HudEditScreen(null));
+		shot("hud-editor");
+		c.runOnClient(mc -> mc.gui.setScreen(null));
+	}
+
+	private void click(double x, double y) {
+		c.getInput().setCursorPos(x, y);
+		c.waitTicks(2);
+		c.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		c.waitTicks(4);
+	}
+
+	private void clicks() {
+		c.setScreen(() -> new MainScreen(null, "Goals"));
+		c.waitTicks(10);
+		click(912, 244);
+		c.getInput().typeChars("hyperi");
+		c.waitTicks(8);
+		shot("goal-search");
+		click(600, 298);
+		check(c.computeOnClient(mc -> Config.get().goals.list).stream().anyMatch(g -> g.id.equals("HYPERION")), "clicking a search result adds a goal");
+		shot("goal-added");
+		c.setScreen(() -> new MainScreen(null, "Appearance"));
+		c.waitTicks(10);
+		int before = c.computeOnClient(mc -> Theme.look().gradientTop);
+		click(955, 535);
+		click(700, 580);
+		shot("color-picker");
+		check(c.computeOnClient(mc -> Theme.look().gradientTop) != before, "the color picker changes the color");
+		c.runOnClient(mc -> Theme.applyPreset("Mochi"));
+		c.setScreen(() -> new MainScreen(null, "Crimson Gear"));
+		c.waitTicks(10);
+		click(1080, 122);
+		check(c.computeOnClient(mc -> Config.get().crimson.fromTier == 1 && Config.get().crimson.fromStars == 3), "the held helmet is read");
+	}
+
+	private void leaderboard() throws ReflectiveOperationException {
+		c.runOnClient(mc -> {
+			Config.get().boards.online = true;
+			Config.get().boards.showOwnRank = false;
+			field(Boards.class, "boards").set(null, List.of(new Boards.Board("networth-normal", "Networth", "General"), new Boards.Board("combat", "Combat XP", "Skills")));
+			List<Boards.Entry> e = new ArrayList<>();
+			for (int i = 0; i < 20; i++) e.add(new Boards.Entry("Player" + i, "Mango", 2e12 - i * 3e10));
+			var cached = Class.forName("dev.skymochi.leaderboard.Boards$Cached").getDeclaredConstructors()[0];
+			cached.setAccessible(true);
+			@SuppressWarnings("unchecked")
+			Map<String, Object> pages = (Map<String, Object>) field(Boards.class, "PAGES").get(null);
+			pages.put("networth-normal@0", cached.newInstance(new Boards.Page("networth-normal", 0, e, 5000, 0), System.currentTimeMillis()));
+		});
+		c.setScreen(() -> new MainScreen(null, "Leaderboards"));
+		shot("leaderboard");
+		c.runOnClient(mc -> Config.get().boards.online = false);
+	}
+
+	private void picture() {
+		java.nio.file.Path file = c.takeScreenshot("background-source");
+		c.setScreen(() -> new MainScreen(null, "Appearance"));
+		c.runOnClient(mc -> ((MainScreen) mc.gui.screen()).onFilesDrop(List.of(file)));
+		shot("picture-background");
+		check(c.computeOnClient(mc -> Theme.look().background) == 2, "a dropped picture becomes the background");
+	}
+
+	/** Only on request, because it needs the internet. */
+	private void online() {
+		c.runOnClient(mc -> {
+			Prices.set(Map.of());
+			Config.get().prices.online = true;
+			Prices.refresh();
+		});
+		c.waitFor(mc -> Prices.get("HYPERION") > 0, 600);
+		c.setScreen(() -> new MainScreen(null, "Pets"));
+		shot("online-pets");
+	}
+
+	private void looks() {
+		List<String> fonts = List.copyOf(Theme.FONTS.keySet());
+		int i = 0;
+		for (String p : Theme.PRESETS.keySet()) {
+			String font = fonts.get(i++ % fonts.size());
+			c.runOnClient(mc -> {
+				Theme.applyPreset(p);
+				Theme.look().font = font;
+			});
+			c.setScreen(() -> new MainScreen(null, "Appearance"));
+			shot("look-" + p.toLowerCase(java.util.Locale.ROOT));
+		}
+		// The key that opens colours and typing in a field.
+		c.setScreen(() -> new MainScreen(null, "Goals"));
+		c.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> mc.gui.screen() == null), "Esc closes the menu");
+	}
+}

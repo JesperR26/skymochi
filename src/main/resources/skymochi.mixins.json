@@ -1,0 +1,17 @@
+{
+	"required": true,
+	"package": "dev.skymochi.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"CameraMixin",
+		"ClientPacketListenerMixin",
+		"ContainerScreenAccessor",
+		"GuiMixin",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
+		"MultiPlayerGameModeMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

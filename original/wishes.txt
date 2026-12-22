@@ -1,0 +1,64 @@
+gui fully customizable in color, font, background etc
+
+change mod name to skymochi
+
+zoom aotv etherwarp
+
+mining
+- all tick thresholds
+	also checks with your own stats which threshold you are at
+- mineshaft tracker based on gemstone and corpses inside if worth mining, gives notif on screen if worth or not. configure able
+- depending on corpse opened jasper shaft/crystal, tells you how many campfires to use: 1-2 corpse at 50 cold, 3 corpse 40 cold and at 60 cold, 4 corpse 30, 50, 70 cold. gives notif when to
+- nucleus runs, automotan spawning positions if possible, ordered waypoints preferably
+- bal total hits (include if using wither cloak, term and terror armor)
+
+dungeons
+profit calc per dungeon run and hour (calcs after scrolling through rng pages for accurate info) per hour gets calced for your own run speed ofc (just like any other m/h tracker)
+
+slayers
+profit per hour and per slayer (calc after scrolling through rng pages for accurate info) based on own killing and spawning speed
+
+skills
+calc xp hour skills and time till level up
+
+
+
+qol
+Session engine: one shared tracker for profit/hour, kills, drops, XP/hour and time to goal. Diana, M7, slayer and mining all plug into it, so you get one clean HUD instead of five., add to overdue tracker and make it better 
+
+Pet leveling planner: time and cost to level 100. Pet Growth makes this simple, because every point is worth 1% extra pet XP. shows wich pets are most profitable to level during various tasks. profit per xp per skill example:
+Diana Pet XP Buff Perk: Inactive
+Taming Skill Level: 60
+Beastmaster Crest: 1.05x
+:rare_mining_boost: Rare Mining Exp Boost 40%
+:Falcon_Shard: Falcon Attribute Level: 10
+Wisdom
+
+
+"Can I afford it?" goals: pick an item and see the hours left at your current coins per hour
+
+in game leaderboard view, with rankings (collections, times, skills, skill xp, networth and so on, skyhelper for reference)
+
+calc how many materials you need for crimson item starring and leveling
+
+based on pet rules, check if correct pet is active
+
+
+safari
+instead of having to look at ball, add a widget to see if the catch is guarantee/ add times to when is caught.
+
+checklist for which mob is caught and which not
+
+trophy/ forg fihing
+
+shows the most effective place to fish so for example with trophy fishing places where you can catch multiple kinds at once fpor better efficiency add check boxes for this to narrow down
+
+
+remove
+remove damage optimizer
+
+additionaly
+give additional ideas of your own after going through and adding everything asked for. dont add your own ideas immediatly
+
+
+

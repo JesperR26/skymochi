@@ -1,0 +1,884 @@
+{
+ "source": "SkyBlock repo / NEU-REPO (MIT)",
+ "bosses": [
+  {
+   "id": "INFERNO_DEMONLORD_1_BOSS",
+   "boss": "Inferno Demonlord",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_FLAME",
+     "name": "Flame Dye",
+     "chance": 1.0000000000000001e-07
+    }
+   ]
+  },
+  {
+   "id": "INFERNO_DEMONLORD_2_BOSS",
+   "boss": "Inferno Demonlord",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "POTION_WISP_ICE",
+     "name": "Potion Wisp Ice",
+     "chance": 0.02809
+    },
+    {
+     "id": "KELVIN_INVERTER",
+     "name": "Kelvin Inverter",
+     "chance": 0.02809
+    },
+    {
+     "id": "SCORCHED_BOOKS",
+     "name": "Scorched Books",
+     "chance": 0.02247
+    },
+    {
+     "id": "DYE_FLAME",
+     "name": "Flame Dye",
+     "chance": 4.0000000000000003e-07
+    }
+   ]
+  },
+  {
+   "id": "INFERNO_DEMONLORD_3_BOSS",
+   "boss": "Inferno Demonlord",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "POTION_WISP_ICE",
+     "name": "Potion Wisp Ice",
+     "chance": 0.02688
+    },
+    {
+     "id": "KELVIN_INVERTER",
+     "name": "Kelvin Inverter",
+     "chance": 0.02688
+    },
+    {
+     "id": "SCORCHED_BOOKS",
+     "name": "Scorched Books",
+     "chance": 0.021509999999999998
+    },
+    {
+     "id": "ARCHFIEND_DICE",
+     "name": "Archfiend Dice",
+     "chance": 0.01075
+    },
+    {
+     "id": "LAVATEARS",
+     "name": "Lavatears",
+     "chance": 0.009300000000000001
+    },
+    {
+     "id": "DYE_FLAME",
+     "name": "Flame Dye",
+     "chance": 1e-06
+    }
+   ]
+  },
+  {
+   "id": "INFERNO_DEMONLORD_4_BOSS",
+   "boss": "Inferno Demonlord",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "FLAWED_OPAL_GEM",
+     "name": "Flawed Opal Gemstone",
+     "chance": 0.0278
+    },
+    {
+     "id": "POTION_WISP_ICE",
+     "name": "Potion Wisp Ice",
+     "chance": 0.02527
+    },
+    {
+     "id": "KELVIN_INVERTER",
+     "name": "Kelvin Inverter",
+     "chance": 0.02527
+    },
+    {
+     "id": "SCORCHED_BOOKS",
+     "name": "Scorched Books",
+     "chance": 0.02022
+    },
+    {
+     "id": "LAVATEARS",
+     "name": "Lavatears",
+     "chance": 0.01955
+    },
+    {
+     "id": "ULTIMATE_REITERATE",
+     "name": "Ultimate Reiterate",
+     "chance": 0.017689999999999997
+    },
+    {
+     "id": "FIRE_ASPECT",
+     "name": "Fire Aspect",
+     "chance": 0.01264
+    },
+    {
+     "id": "ARCHFIEND_DICE",
+     "name": "Archfiend Dice",
+     "chance": 0.01011
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "HIGH_CLASS_ARCHFIEND_DICE",
+     "name": "High Class Archfiend Dice",
+     "chance": 0.00217
+    },
+    {
+     "id": "FIERY_BURST",
+     "name": "Fiery Burst",
+     "chance": 0.0017399999999999998
+    },
+    {
+     "id": "WILSON_ENGINEERING_PLANS",
+     "name": "Wilson's Engineering Plans",
+     "chance": 0.00086
+    },
+    {
+     "id": "SUBZERO_INVERTER",
+     "name": "Subzero Inverter",
+     "chance": 0.00086
+    },
+    {
+     "id": "DYE_FLAME",
+     "name": "Flame Dye",
+     "chance": 2e-06
+    }
+   ]
+  },
+  {
+   "id": "REVENANT_HORROR_1_BOSS",
+   "boss": "Revenant Horror",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_MATCHA",
+     "name": "Matcha Dye",
+     "chance": 1.0000000000000001e-07
+    }
+   ]
+  },
+  {
+   "id": "REVENANT_HORROR_2_BOSS",
+   "boss": "Revenant Horror",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "UNDEAD_CATALYST",
+     "name": "Undead Catalyst",
+     "chance": 0.0202
+    },
+    {
+     "id": "ZOMBIE_SLAYER",
+     "name": "Zombie Slayer Rune",
+     "chance": 0.0067
+    },
+    {
+     "id": "DYE_MATCHA",
+     "name": "Matcha Dye",
+     "chance": 4.0000000000000003e-07
+    }
+   ]
+  },
+  {
+   "id": "REVENANT_HORROR_3_BOSS",
+   "boss": "Revenant Horror",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "ZOMBIE_SLAYER",
+     "name": "Zombie Slayer Rune",
+     "chance": 0.026099999999999998
+    },
+    {
+     "id": "UNDEAD_CATALYST",
+     "name": "Undead Catalyst",
+     "chance": 0.020099999999999996
+    },
+    {
+     "id": "REVENANT_CATALYST",
+     "name": "Revenant Catalyst",
+     "chance": 0.0101
+    },
+    {
+     "id": "SMITE",
+     "name": "Smite",
+     "chance": 0.004
+    },
+    {
+     "id": "BEHEADED_HORROR",
+     "name": "Beheaded Horror",
+     "chance": 0.0008
+    },
+    {
+     "id": "DYE_MATCHA",
+     "name": "Matcha Dye",
+     "chance": 1e-06
+    }
+   ]
+  },
+  {
+   "id": "REVENANT_HORROR_4_BOSS",
+   "boss": "Revenant Horror",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "REVENANT_CATALYST",
+     "name": "Revenant Catalyst",
+     "chance": 0.0101
+    },
+    {
+     "id": "SMITE",
+     "name": "Smite",
+     "chance": 0.008100000000000001
+    },
+    {
+     "id": "UNDEAD_CATALYST",
+     "name": "Undead Catalyst",
+     "chance": 0.006
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "BEHEADED_HORROR",
+     "name": "Beheaded Horror",
+     "chance": 0.0016
+    },
+    {
+     "id": "SNAKE",
+     "name": "Snake Rune",
+     "chance": 0.0016
+    },
+    {
+     "id": "SCYTHE_BLADE",
+     "name": "Scythe Blade",
+     "chance": 0.0006
+    },
+    {
+     "id": "DYE_MATCHA",
+     "name": "Matcha Dye",
+     "chance": 2e-06
+    }
+   ]
+  },
+  {
+   "id": "REVENANT_HORROR_5_BOSS",
+   "boss": "Revenant Horror",
+   "tier": 5,
+   "drops": [
+    {
+     "id": "UNDEAD_CATALYST",
+     "name": "Undead Catalyst",
+     "chance": 0.020202
+    },
+    {
+     "id": "REVENANT_CATALYST",
+     "name": "Revenant Catalyst",
+     "chance": 0.010101
+    },
+    {
+     "id": "SMITE",
+     "name": "Smite",
+     "chance": 0.00402
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "BEHEADED_HORROR",
+     "name": "Beheaded Horror",
+     "chance": 0.001608
+    },
+    {
+     "id": "SNAKE",
+     "name": "Snake Rune",
+     "chance": 0.001505
+    },
+    {
+     "id": "FESTERING_MAGGOT",
+     "name": "Festering Maggot",
+     "chance": 0.001361
+    },
+    {
+     "id": "SCYTHE_BLADE",
+     "name": "Scythe Blade",
+     "chance": 0.001021
+    },
+    {
+     "id": "SHARD_OF_THE_SHREDDED",
+     "name": "Shredded Sinew",
+     "chance": 0.000544
+    },
+    {
+     "id": "SEVERED_HAND",
+     "name": "Severed Hand",
+     "chance": 0.000476
+    },
+    {
+     "id": "WARDEN_HEART",
+     "name": "Warden Heart",
+     "chance": 0.000136
+    },
+    {
+     "id": "DYE_MATCHA",
+     "name": "Matcha Dye",
+     "chance": 4e-06
+    }
+   ]
+  },
+  {
+   "id": "RIFTSTALKER_BLOODFIEND_1_BOSS",
+   "boss": "Riftstalker Bloodfiend",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_SANGRIA",
+     "name": "Sangria Dye",
+     "chance": 1e-05
+    }
+   ]
+  },
+  {
+   "id": "RIFTSTALKER_BLOODFIEND_2_BOSS",
+   "boss": "Riftstalker Bloodfiend",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "DYE_SANGRIA",
+     "name": "Sangria Dye",
+     "chance": 1.25e-05
+    }
+   ]
+  },
+  {
+   "id": "RIFTSTALKER_BLOODFIEND_3_BOSS",
+   "boss": "Riftstalker Bloodfiend",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "DYE_SANGRIA",
+     "name": "Sangria Dye",
+     "chance": 1.67e-05
+    }
+   ]
+  },
+  {
+   "id": "RIFTSTALKER_BLOODFIEND_4_BOSS",
+   "boss": "Riftstalker Bloodfiend",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "MCGRUBBER_BURGER",
+     "name": "McGrubber's Burger",
+     "chance": 0.012199999999999999
+    },
+    {
+     "id": "UNFANGED_VAMPIRE_PART",
+     "name": "Unfanged Vampire Part",
+     "chance": 0.012199999999999999
+    },
+    {
+     "id": "DYE_SANGRIA",
+     "name": "Sangria Dye",
+     "chance": 2.5e-05
+    }
+   ]
+  },
+  {
+   "id": "RIFTSTALKER_BLOODFIEND_5_BOSS",
+   "boss": "Riftstalker Bloodfiend",
+   "tier": 5,
+   "drops": [
+    {
+     "id": "ENCHANTED_BOOK_BUNDLE_THE_ONE",
+     "name": "Enchanted Book Bundle",
+     "chance": 0.018000000000000002
+    },
+    {
+     "id": "MCGRUBBER_BURGER",
+     "name": "McGrubber's Burger",
+     "chance": 0.012
+    },
+    {
+     "id": "UNFANGED_VAMPIRE_PART",
+     "name": "Unfanged Vampire Part",
+     "chance": 0.012
+    },
+    {
+     "id": "DYE_SANGRIA",
+     "name": "Sangria Dye",
+     "chance": 0.0001
+    }
+   ]
+  },
+  {
+   "id": "SVEN_PACKMASTER_1_BOSS",
+   "boss": "Sven Packmaster",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_CELESTE",
+     "name": "Celeste Dye",
+     "chance": 1.0000000000000001e-07
+    }
+   ]
+  },
+  {
+   "id": "SVEN_PACKMASTER_2_BOSS",
+   "boss": "Sven Packmaster",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "SPIRIT",
+     "name": "Spirit Rune",
+     "chance": 0.0068000000000000005
+    },
+    {
+     "id": "DYE_CELESTE",
+     "name": "Celeste Dye",
+     "chance": 4.0000000000000003e-07
+    }
+   ]
+  },
+  {
+   "id": "SVEN_PACKMASTER_3_BOSS",
+   "boss": "Sven Packmaster",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "SPIRIT",
+     "name": "Spirit Rune",
+     "chance": 0.0268
+    },
+    {
+     "id": "FURBALL",
+     "name": "Furball",
+     "chance": 0.008199999999999999
+    },
+    {
+     "id": "CRITICAL",
+     "name": "Critical",
+     "chance": 0.0040999999999999995
+    },
+    {
+     "id": "RED_CLAW_EGG",
+     "name": "Red Claw Egg",
+     "chance": 0.0004
+    },
+    {
+     "id": "DYE_CELESTE",
+     "name": "Celeste Dye",
+     "chance": 1e-06
+    }
+   ]
+  },
+  {
+   "id": "SVEN_PACKMASTER_4_BOSS",
+   "boss": "Sven Packmaster",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "FURBALL",
+     "name": "Furball",
+     "chance": 0.016200000000000003
+    },
+    {
+     "id": "CRITICAL",
+     "name": "Critical",
+     "chance": 0.008199999999999999
+    },
+    {
+     "id": "COUTURE",
+     "name": "Couture Rune",
+     "chance": 0.0024
+    },
+    {
+     "id": "RED_CLAW_EGG",
+     "name": "Red Claw Egg",
+     "chance": 0.0012
+    },
+    {
+     "id": "GRIZZLY_BAIT",
+     "name": "Grizzly Salmon",
+     "chance": 0.0006
+    },
+    {
+     "id": "OVERFLUX_CAPACITOR",
+     "name": "Overflux Capacitor",
+     "chance": 0.0004
+    },
+    {
+     "id": "DYE_CELESTE",
+     "name": "Celeste Dye",
+     "chance": 2e-06
+    }
+   ]
+  },
+  {
+   "id": "TARANTULA_BROODFATHER_1_BOSS",
+   "boss": "Tarantula Broodfather",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_BRICK_RED",
+     "name": "Brick Red Dye",
+     "chance": 1.0000000000000001e-07
+    }
+   ]
+  },
+  {
+   "id": "TARANTULA_BROODFATHER_2_BOSS",
+   "boss": "Tarantula Broodfather",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "SPIDER_CATALYST",
+     "name": "Spider Catalyst",
+     "chance": 0.01048
+    },
+    {
+     "id": "BITE",
+     "name": "Bite Rune",
+     "chance": 0.006979999999999999
+    },
+    {
+     "id": "DYE_BRICK_RED",
+     "name": "Brick Red Dye",
+     "chance": 4.0000000000000003e-07
+    }
+   ]
+  },
+  {
+   "id": "TARANTULA_BROODFATHER_3_BOSS",
+   "boss": "Tarantula Broodfather",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "BITE",
+     "name": "Bite Rune",
+     "chance": 0.02674
+    },
+    {
+     "id": "SPIDER_CATALYST",
+     "name": "Spider Catalyst",
+     "chance": 0.02062
+    },
+    {
+     "id": "TARANTULA_CATALYST",
+     "name": "Tarantula Catalyst",
+     "chance": 0.00247
+    },
+    {
+     "id": "BANE_OF_ARTHROPODS",
+     "name": "Bane Of Arthropods",
+     "chance": 0.0020599999999999998
+    },
+    {
+     "id": "FLY_SWATTER",
+     "name": "Fly Swatter",
+     "chance": 0.00083
+    },
+    {
+     "id": "TARANTULA_TALISMAN",
+     "name": "Tarantula Talisman",
+     "chance": 0.00083
+    },
+    {
+     "id": "DYE_BRICK_RED",
+     "name": "Brick Red Dye",
+     "chance": 1e-06
+    }
+   ]
+  },
+  {
+   "id": "TARANTULA_BROODFATHER_4_BOSS",
+   "boss": "Tarantula Broodfather",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "SPIDER_CATALYST",
+     "name": "Spider Catalyst",
+     "chance": 0.00624
+    },
+    {
+     "id": "BANE_OF_ARTHROPODS",
+     "name": "Bane Of Arthropods",
+     "chance": 0.00416
+    },
+    {
+     "id": "DARKNESS_WITHIN",
+     "name": "Darkness Within",
+     "chance": 0.0039000000000000003
+    },
+    {
+     "id": "TARANTULA_CATALYST",
+     "name": "Tarantula Catalyst",
+     "chance": 0.00378
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "FLY_SWATTER",
+     "name": "Fly Swatter",
+     "chance": 0.00166
+    },
+    {
+     "id": "TARANTULA_TALISMAN",
+     "name": "Tarantula Talisman",
+     "chance": 0.00166
+    },
+    {
+     "id": "VIAL_OF_VENOM",
+     "name": "Vial of Venom",
+     "chance": 0.00083
+    },
+    {
+     "id": "DIGESTED_MOSQUITO",
+     "name": "Digested Mosquito",
+     "chance": 0.00058
+    },
+    {
+     "id": "DYE_BRICK_RED",
+     "name": "Brick Red Dye",
+     "chance": 2e-06
+    }
+   ]
+  },
+  {
+   "id": "TARANTULA_BROODFATHER_5_BOSS",
+   "boss": "Tarantula Broodfather",
+   "tier": 5,
+   "drops": [
+    {
+     "id": "DARKNESS_WITHIN",
+     "name": "Darkness Within",
+     "chance": 0.0077
+    },
+    {
+     "id": "TARANTULA_CATALYST",
+     "name": "Tarantula Catalyst",
+     "chance": 0.0042699999999999995
+    },
+    {
+     "id": "BANE_OF_ARTHROPODS",
+     "name": "Bane Of Arthropods",
+     "chance": 0.00356
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "FLY_SWATTER",
+     "name": "Fly Swatter",
+     "chance": 0.00214
+    },
+    {
+     "id": "TARANTULA_TALISMAN",
+     "name": "Tarantula Talisman",
+     "chance": 0.00214
+    },
+    {
+     "id": "SPIDER_CATALYST",
+     "name": "Spider Catalyst",
+     "chance": 0.00178
+    },
+    {
+     "id": "VIAL_OF_VENOM",
+     "name": "Vial of Venom",
+     "chance": 0.0014199999999999998
+    },
+    {
+     "id": "SHRIVELED_WASP",
+     "name": "Shriveled Wasp",
+     "chance": 0.0014199999999999998
+    },
+    {
+     "id": "DIGESTED_MOSQUITO",
+     "name": "Digested Mosquito",
+     "chance": 0.0007099999999999999
+    },
+    {
+     "id": "ENSNARED_SNAIL",
+     "name": "Ensnared Snail",
+     "chance": 0.00043
+    },
+    {
+     "id": "PRIMORDIAL_EYE",
+     "name": "Primordial Eye",
+     "chance": 0.00014000000000000001
+    },
+    {
+     "id": "DYE_BRICK_RED",
+     "name": "Brick Red Dye",
+     "chance": 2e-06
+    }
+   ]
+  },
+  {
+   "id": "VOIDGLOOM_SERAPH_1_BOSS",
+   "boss": "Voidgloom Seraph",
+   "tier": 1,
+   "drops": [
+    {
+     "id": "DYE_BYZANTIUM",
+     "name": "Byzantium Dye",
+     "chance": 1.0000000000000001e-07
+    }
+   ]
+  },
+  {
+   "id": "VOIDGLOOM_SERAPH_2_BOSS",
+   "boss": "Voidgloom Seraph",
+   "tier": 2,
+   "drops": [
+    {
+     "id": "SUMMONING_EYE",
+     "name": "Summoning Eye",
+     "chance": 0.0067
+    },
+    {
+     "id": "DYE_BYZANTIUM",
+     "name": "Byzantium Dye",
+     "chance": 4.0000000000000003e-07
+    }
+   ]
+  },
+  {
+   "id": "VOIDGLOOM_SERAPH_3_BOSS",
+   "boss": "Voidgloom Seraph",
+   "tier": 3,
+   "drops": [
+    {
+     "id": "ENDERSNAKE",
+     "name": "Endersnake",
+     "chance": 0.0242
+    },
+    {
+     "id": "TRANSMISSION_TUNER",
+     "name": "Transmission Tuner",
+     "chance": 0.0223
+    },
+    {
+     "id": "HAZMAT_ENDERMAN",
+     "name": "Hazmat Enderman",
+     "chance": 0.0104
+    },
+    {
+     "id": "SUMMONING_EYE",
+     "name": "Summoning Eye",
+     "chance": 0.006
+    },
+    {
+     "id": "DYE_BYZANTIUM",
+     "name": "Byzantium Dye",
+     "chance": 1e-06
+    }
+   ]
+  },
+  {
+   "id": "VOIDGLOOM_SERAPH_4_BOSS",
+   "boss": "Voidgloom Seraph",
+   "tier": 4,
+   "drops": [
+    {
+     "id": "TRANSMISSION_TUNER",
+     "name": "Transmission Tuner",
+     "chance": 0.022355
+    },
+    {
+     "id": "SMARTY_PANTS",
+     "name": "Smarty Pants",
+     "chance": 0.017644
+    },
+    {
+     "id": "HAZMAT_ENDERMAN",
+     "name": "Hazmat Enderman",
+     "chance": 0.015527
+    },
+    {
+     "id": "SUMMONING_EYE",
+     "name": "Summoning Eye",
+     "chance": 0.006734
+    },
+    {
+     "id": "DRAGON",
+     "name": "Dragon",
+     "chance": 0.006622
+    },
+    {
+     "id": "SINFUL_DICE",
+     "name": "Sinful Dice",
+     "chance": 0.004587
+    },
+    {
+     "id": "ETHERWARP_MERGER",
+     "name": "Etherwarp Merger",
+     "chance": 0.004235
+    },
+    {
+     "id": "POCKET_ESPRESSO_MACHINE",
+     "name": "Pocket Espresso Machine",
+     "chance": 0.003882
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.0025
+    },
+    {
+     "id": "HANDY_BLOOD_CHALICE",
+     "name": "Handy Blood Chalice",
+     "chance": 0.001764
+    },
+    {
+     "id": "PET_SKIN_ENDERMAN_SLAYER",
+     "name": "Void Conqueror Enderman Skin",
+     "chance": 0.001656
+    },
+    {
+     "id": "JUDGEMENT_CORE",
+     "name": "Judgement Core",
+     "chance": 0.000565
+    },
+    {
+     "id": "ENCHANT",
+     "name": "Enchant Rune",
+     "chance": 0.00046399999999999995
+    },
+    {
+     "id": "EXCEEDINGLY_RARE_ENDER_ARTIFACT_UPGRADER",
+     "name": "Exceedingly Rare Ender Artifact Upgrade",
+     "chance": 0.00028199999999999997
+    },
+    {
+     "id": "ENDSTONE_IDOL",
+     "name": "End Stone Idol",
+     "chance": 0.00014099999999999998
+    },
+    {
+     "id": "DYE_BYZANTIUM",
+     "name": "Byzantium Dye",
+     "chance": 2e-06
+    }
+   ]
+  }
+ ]
+}
