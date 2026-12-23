@@ -25,6 +25,7 @@ import dev.skymochi.mining.Nucleus;
 import dev.skymochi.mining.Route;
 import dev.skymochi.mining.Shaft;
 import dev.skymochi.pets.PetWatch;
+import dev.skymochi.rng.MeterProfit;
 import dev.skymochi.rng.RngMeters;
 import dev.skymochi.safari.Critters;
 import dev.skymochi.safari.Safari;
@@ -56,7 +57,7 @@ public final class Panels {
 		Hud.add(new ArmorHud());
 		Hud.add(new TextPanel("session", "Session", true, 0.01F, 0.02F, Panels::sessionActive, Panels::session));
 		Hud.add(new TextPanel("overdue", "Overdue Tracker", false, 0.01F, 0.6F, DropTracker::recentlySlaying, Panels::overdue));
-		Hud.add(new TextPanel("mining", "Mining Ticks", true, 0.99F, 0.97F, () -> Config.get().mining.ticksHud && Sky.onSkyblock() && MiningSpeed.current() != null,
+		Hud.add(new TextPanel("mining", "Mining Ticks", true, 0.99F, 0.97F, () -> Config.get().mining.ticksHud && Sky.onMiningIsland() && MiningSpeed.current() != null,
 			Panels::mining));
 		Hud.add(new TextPanel("mineshaft", "Mineshaft", true, 0.99F, 0.02F, Mineshafts::inside, Panels::mineshaft));
 		Hud.add(new TextPanel("nucleus", "Nucleus", true, 0.99F, 0.02F, () -> Config.get().mining.nucleus && Nucleus.here(), Panels::nucleus));
@@ -224,35 +225,37 @@ public final class Panels {
 
 	// ---- RNG meter ----
 
-	/** The meter of what you are doing: the slayer boss or the dungeon floor. */
-	private static RngMeters.Meter meter() {
+	/** The meter of what you are doing: the slayer boss, the dungeon floor or the nucleus. */
+	private static MeterProfit meter() {
 		return switch (SessionEngine.activity()) {
-			case SLAYER -> DropTracker.currentBoss() == null ? null : RngMeters.slayer(DropTracker.currentBoss());
-			case DUNGEON -> DungeonDrops.of(DungeonTracker.floor()).isEmpty() ? null : RngMeters.dungeon(DungeonTracker.floor());
+			case SLAYER -> DropTracker.currentBoss() == null ? null : MeterProfit.slayer(DropTracker.currentBoss());
+			case DUNGEON -> DungeonDrops.of(DungeonTracker.floor()).isEmpty() ? null : MeterProfit.dungeon(DungeonTracker.floor());
+			case MINING -> Nucleus.here() ? MeterProfit.nucleus() : null;
 			default -> null;
 		};
 	}
 
 	private static Content rng(boolean preview) {
 		if (preview) {
-			return new Content("RNG Meter").right("62%").add("Judgement Core", "1 in 790", l().accent).bar(0.62, l().accent).add("Full in", "507 bosses");
+			return new Content("RNG Meter").right("62%").add("Judgement Core", "1 in 790", l().accent).bar(0.62, l().accent).add("Full in", "507 bosses").add("Profit", "+14.20M/h", l().good);
 		}
-		boolean slayer = SessionEngine.activity() == Activity.SLAYER;
-		RngMeters.Meter m = meter();
+		MeterProfit p = meter();
 		Content c = new Content("RNG Meter");
-		double perRun = slayer ? SlayerTracker.meterXp(DropTracker.currentBoss()) : DungeonDrops.S_PLUS;
-		double mult = slayer ? SlayerTracker.magicFind() : 1;
+		if (p == null) return c;
+		RngMeters.Meter m = p.meter();
 		RngMeters.Item i = m.items.get(m.selected);
 		if (i != null && i.required > 0) {
 			double full = Math.min(1, m.stored / i.required);
-			c.right(Txt.percent(full)).add(m.selected, "1 in " + Txt.commas(1 / Math.min(1, RngMeters.boosted(i, m, m.selected) * mult)), l().accent).bar(full, l().accent);
-			c.add("Full in", Txt.commas(Math.ceil(Math.max(0, i.required - m.stored) / perRun)) + (slayer ? " bosses" : " S+ runs"));
+			c.right(Txt.percent(full)).add(m.selected, "1 in " + Txt.commas(1 / Math.min(1, RngMeters.boosted(i, m, m.selected) * p.multiplier())), l().accent).bar(full, l().accent);
+			c.add("Full in", Txt.commas(Math.ceil(Math.max(0, i.required - m.stored) / p.xp())) + " " + p.units());
 		} else {
 			c.note("No item selected", l().warn);
 		}
-		if (!Prices.ready()) return c;
-		List<RngMeters.Choice> best = RngMeters.choices(m, Prices::sell, mult, perRun);
-		if (!best.isEmpty() && best.getFirst().extra() > 0 && !best.getFirst().name().equals(m.selected)) c.add("Most profit", best.getFirst().name(), l().warn);
+		if (!Prices.ready() || p.choices().isEmpty()) return c;
+		RngMeters.Choice mine = p.find(m.selected);
+		if (mine != null) c.add("Profit", p.text(mine), p.perRun(mine) < 0 ? l().bad : l().good);
+		RngMeters.Choice best = p.choices().getFirst();
+		if (best.extra() > 0 && !best.name().equals(m.selected)) c.add("Best: " + best.name(), p.text(best), l().warn);
 		return c;
 	}
 

@@ -80,6 +80,7 @@ public final class ArmorHud extends HudWidget {
 		state.shadowPieces.clear();
 		state.outlineColor = 0;
 		state.nameTag = null;
+		state.scoreText = null;
 		float headYaw = 0.0F;
 		float pitch = 0.0F;
 		float yaw = cfg.armorHudAngle;

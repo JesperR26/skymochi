@@ -15,7 +15,7 @@ public final class MiningSpeed {
 	}
 
 	public static void tick(Minecraft mc) {
-		if (mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
+		if (!Sky.onMiningIsland() || mc.level == null || !(mc.hitResult instanceof BlockHitResult hit) || hit.getType() != HitResult.Type.BLOCK) return;
 		MiningBlock b = MiningBlock.of(mc.level.getBlockState(hit.getBlockPos()), Sky.area());
 		if (b != null) {
 			last = b;

@@ -29,6 +29,7 @@ import dev.skymochi.mining.MiningBlock;
 import dev.skymochi.mining.MiningSpeed;
 import dev.skymochi.mining.Nucleus;
 import dev.skymochi.pets.PetWatch;
+import dev.skymochi.rng.MeterProfit;
 import dev.skymochi.rng.RngMeters;
 import dev.skymochi.safari.Safari;
 import dev.skymochi.session.Activity;
@@ -299,6 +300,49 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			Config.get().goals.list.add(g);
 		});
 		shot("hud-slayer");
+		rngMeter();
+	}
+
+	/** Every item on a meter shows what you earn with it, in the game's own menu and in ours. */
+	private void rngMeter() {
+		open("Voidgloom Seraph RNG Meter", FakeSkyblock.item(Items.STICK, "§5Judgement Core", "§7Odds: §d§lRNGesus Incarnate §7(§b0.06%§7)", "§7Slayer XP: §d12,000§5/§d666.7k"),
+			FakeSkyblock.item(Items.PAPER, "§5Void Conqueror Enderman Skin", "§7Odds: §d§lRNGesus §7(§b0.1%§7)", "§7Slayer XP: §d12,000§5/§d250k"));
+		checkClient("the meter knows your speed", () -> RngMeters.open().equals("Voidgloom Seraph") && MeterProfit.of(RngMeters.open()).runsPerHour() > 0);
+		shot("rng-menu-slayer");
+		close();
+		checkClient("a closed meter is not open", () -> RngMeters.open().isEmpty());
+		open("Experimentation Table RNG Meter", FakeSkyblock.item(Items.PLAYER_HEAD, "§6Recombobulator 3000", "§7Odds: §9Rare §7(§b1%§7)", "§7Experimental XP: §d20,105§5/§d150,000"));
+		shot("rng-menu-experiments");
+		close();
+		c.runOnClient(mc -> {
+			Hud.setOn("rng", true);
+			Hud.setOn("armor", true);
+			// Next to the session panel instead of behind it.
+			Hud.find("armor").pos().x = 0.5F;
+			Hud.find("rng").pos().x = 0.99F;
+			Config.get().rng.item.put("Voidgloom Seraph", "best");
+		});
+		command("scoreboard objectives add hp dummy \"HP\"");
+		command("scoreboard objectives setdisplay below_name hp");
+		command("scoreboard players set @a hp 5000");
+		c.waitTicks(10);
+		shot("hud-rng-and-armor");
+		c.setScreen(() -> new MainScreen(null, "Slayers"));
+		shot("page-slayers-profit");
+		clickRow("RNG meter item", 30);
+		shot("rng-dropdown");
+		c.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		c.setScreen(() -> new MainScreen(null, "Player Model"));
+		shot("page-model-with-score");
+		c.setScreen(() -> null);
+		command("scoreboard objectives remove hp");
+		c.runOnClient(mc -> {
+			Hud.setOn("rng", false);
+			Hud.setOn("armor", false);
+			Hud.find("armor").reset();
+			Hud.find("rng").reset();
+			Config.get().rng.item.clear();
+		});
 	}
 
 	private void dungeon() throws ReflectiveOperationException {
@@ -357,6 +401,9 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		checkClient("speed comes from the tab list", () -> MiningSpeed.live() && MiningSpeed.on(MiningBlock.JASPER) == 2431);
 		c.runOnClient(mc -> AlertHud.clear());
 		shot("hud-mining-ticks");
+		tab("Area: The End", " Mining Speed: ⸕2,431");
+		checkClient("the mining panel stays away on other islands", () -> !Sky.onMiningIsland() && !Hud.find("mining").active());
+		tab("Area: Mineshaft", " Mining Speed: ⸕2,431");
 		command("execute at @p positioned ~ ~1.6 ~ run setblock ^ ^ ^2 minecraft:air");
 	}
 
@@ -368,6 +415,12 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.runOnClient(mc -> mc.player.setYRot(-90));
 		check(c.computeOnClient(mc -> Nucleus.route().size()) == 2, "the route is imported");
 		shot("hud-nucleus");
+		open("Crystal Nucleus RNG Meter", FakeSkyblock.item(Items.PLAYER_HEAD, "§6Recombobulator 3000", "§7Odds: §9Rare §7(§8§m1%§r §71.4%)", "§d§l§m    §f§l§m      §r §d32,000§5/§d320k", "§a§lSELECTED"),
+			FakeSkyblock.item(Items.STICK, "§5Jaderald", "§7Odds: §5Rare §7(§b2%§7)", "§7Nucleus XP: §d32,000§5/§d100k"));
+		checkClient("the nucleus meter is read", () -> RngMeters.get("Crystal Nucleus").selected.equals("Recombobulator 3000")
+			&& RngMeters.get("Crystal Nucleus").items.get("Recombobulator 3000").required == 320_000);
+		shot("rng-menu-nucleus");
+		close();
 		c.runOnClient(mc -> Nucleus.clearCustom());
 	}
 

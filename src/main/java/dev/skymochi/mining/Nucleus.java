@@ -6,8 +6,10 @@ import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.core.Txt;
 import dev.skymochi.hud.AlertHud;
+import dev.skymochi.rng.RngMeters;
 import dev.skymochi.session.Activity;
 import dev.skymochi.session.SessionEngine;
+import dev.skymochi.slayer.Averages;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -26,6 +28,10 @@ import net.minecraft.world.entity.Entity;
 public final class Nucleus {
 	public static final List<String> CRYSTALS = List.of("Jade", "Amber", "Amethyst", "Sapphire", "Topaz");
 	public static final Route.Point CENTRE = new Route.Point(513.5, 106, 551.5, "Crystal Nucleus");
+	/** The title of its RNG meter, and the XP one run puts on it. */
+	public static final String METER = "Crystal Nucleus";
+	public static final double METER_XP = 1000;
+	private static final int KEEP = 20;
 	private static final Set<String> STRUCTURES = Set.of("Goblin Queen's Den", "Lost Precursor City", "Mines of Divan", "Jungle Temple", "Khazad-dûm", "Khazad-dum",
 		"Fairy Grotto", "Dragon's Lair", "Goblin Holdout");
 	private static final Pattern FOUND = Pattern.compile("(?:You found|You placed) the (\\w+) Crystal|(\\w+) Crystal$");
@@ -47,10 +53,15 @@ public final class Nucleus {
 	private static boolean loot;
 	private static double lootValue;
 	private static long runStart;
-	private static final dev.skymochi.slayer.Averages RUN = new dev.skymochi.slayer.Averages();
+	private static double commonValue;
+	private static Averages runs = new Averages();
+	/** Loot of a bundle without the items on the meter. */
+	private static Averages common = new Averages();
 
 	private static class Data {
 		List<Route.Point> custom = new ArrayList<>();
+		Averages runs = new Averages();
+		Averages common = new Averages();
 	}
 
 	private Nucleus() {
@@ -58,15 +69,18 @@ public final class Nucleus {
 
 	public static void load() {
 		Data d = Config.readData("waypoints.json", Data.class);
-		if (d != null && d.custom != null) {
-			d.custom.removeIf(p -> p == null || p.name() == null);
-			custom = d.custom;
-		}
+		if (d == null || d.custom == null) return;
+		d.custom.removeIf(p -> p == null || p.name() == null);
+		custom = d.custom;
+		if (d.runs != null) runs = d.runs;
+		if (d.common != null) common = d.common;
 	}
 
 	private static void save() {
 		Data d = new Data();
 		d.custom = custom;
+		d.runs = runs;
+		d.common = common;
 		Config.write(Config.dir().resolve("waypoints.json"), d);
 	}
 
@@ -99,7 +113,15 @@ public final class Nucleus {
 	}
 
 	public static double runSeconds() {
-		return RUN.mean();
+		return runs.mean();
+	}
+
+	public static double runsPerHour() {
+		return runs.size() == 0 ? 0 : 3600 / runs.mean();
+	}
+
+	public static double commonLoot() {
+		return common.mean();
 	}
 
 	public static boolean customRoute() {
@@ -232,6 +254,8 @@ public final class Nucleus {
 		if (text.contains("CRYSTAL NUCLEUS LOOT BUNDLE")) {
 			loot = true;
 			lootValue = 0;
+			commonValue = 0;
+			RngMeters.addXp(METER, METER_XP);
 			return;
 		}
 		if (!loot) return;
@@ -239,7 +263,9 @@ public final class Nucleus {
 			loot = false;
 			SessionEngine.addDrop(Activity.MINING, "Nucleus bundle", lootValue, -1);
 			SessionEngine.addKills(Activity.MINING, 1);
-			if (runStart > 0) RUN.add((System.currentTimeMillis() - runStart) / 1000.0, 20);
+			if (runStart > 0) runs.add((System.currentTimeMillis() - runStart) / 1000.0, KEEP);
+			common.add(commonValue, KEEP);
+			save();
 			runStart = System.currentTimeMillis();
 			HAVE.clear();
 			PLACED.clear();
@@ -248,7 +274,11 @@ public final class Nucleus {
 		Matcher m = Pattern.compile("^(.+?)(?: x([\\d,]+))?$").matcher(text);
 		if (!text.isEmpty() && m.matches()) {
 			String id = ItemNames.id(m.group(1));
-			if (!id.isEmpty()) lootValue += Prices.sell(id) * (m.group(2) == null ? 1 : Txt.num(m.group(2)));
+			if (id.isEmpty()) return;
+			double value = Prices.sell(id) * (m.group(2) == null ? 1 : Txt.num(m.group(2)));
+			lootValue += value;
+			if (RngMeters.has(METER, id)) RngMeters.dropped(METER, id);
+			else commonValue += value;
 		}
 	}
 

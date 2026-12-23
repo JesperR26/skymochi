@@ -187,6 +187,10 @@ public final class Sky {
 		return false;
 	}
 
+	public static boolean onMiningIsland() {
+		return inArea("Dwarven Mines", "Crystal Hollows", "Mineshaft", "Glacite Tunnels", "Deep Caverns", "Gold Mine");
+	}
+
 	/** Seconds since the island last changed. */
 	public static double secondsInArea() {
 		return (System.currentTimeMillis() - areaSince) / 1000.0;

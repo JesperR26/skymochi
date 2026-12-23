@@ -104,9 +104,9 @@ public final class SessionEngine {
 		if (Sky.sidebarContains("Slayer Quest")) return Activity.SLAYER;
 		if (now < dianaUntil) return Activity.DIANA;
 		if (now < fishingUntil) return Activity.FISHING;
-		if (Sky.inArea("Crystal Hollows", "Dwarven Mines", "Mineshaft", "Glacite Tunnels", "Gold Mine", "Deep Caverns")) return Activity.MINING;
+		if (Sky.onMiningIsland()) return Activity.MINING;
 		if (Sky.inArea("Garden", "The Farming Islands")) return Activity.FARMING;
-		if (Sky.inArea("The Park", "Galatea", "Lotus Atoll")) return Activity.FORAGING;
+		if (Sky.inArea("The Park", "Galatea", "Moonglade Marsh", "Torrhus Canyon", "Lotus Atoll")) return Activity.FORAGING;
 		if (now < combatUntil) return Activity.COMBAT;
 		return Activity.OTHER;
 	}

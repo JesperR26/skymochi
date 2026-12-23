@@ -111,6 +111,7 @@ final class CosmeticTabs {
 			state.shadowPieces.clear();
 			state.outlineColor = 0;
 			state.nameTag = null;
+			state.scoreText = null;
 			state.lightCoords = LightCoordsUtil.FULL_BRIGHT;
 			if (state instanceof LivingEntityRenderState s) {
 				s.bodyRot = 180 + turn + (own().spin && c().bodies ? System.currentTimeMillis() % 2000 * 0.18F : 0);

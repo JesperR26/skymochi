@@ -143,6 +143,8 @@ public class Config {
 	public static class Rng {
 		/** Item to count with per meter: a name, "best", or nothing for the one selected in the game. */
 		public Map<String, String> item = new LinkedHashMap<>();
+		/** Profit list beside the RNG meter menu. */
+		public boolean menu = true;
 	}
 
 	public static class Pets {

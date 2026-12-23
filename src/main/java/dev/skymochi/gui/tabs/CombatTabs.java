@@ -11,6 +11,7 @@ import dev.skymochi.gui.MainScreen;
 import dev.skymochi.gui.Rows;
 import dev.skymochi.gui.Rows.InfoLine;
 import dev.skymochi.gui.Tab;
+import dev.skymochi.rng.MeterProfit;
 import dev.skymochi.rng.RngMeters;
 import dev.skymochi.session.Activity;
 import dev.skymochi.session.SessionEngine;
@@ -18,6 +19,7 @@ import dev.skymochi.slayer.SlayerTracker;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 
 final class CombatTabs {
 	private static final int CHOICES = 8;
@@ -30,43 +32,55 @@ final class CombatTabs {
 	}
 
 	/** The item the page counts with: the one picked here, else the one selected in the game, else the best one. */
-	private static String meterItem(RngMeters.Meter m, List<RngMeters.Choice> choices, String key) {
+	private static String meterItem(MeterProfit p, String key) {
+		RngMeters.Meter m = p.meter();
+		List<RngMeters.Choice> choices = p.choices();
 		String picked = Config.get().rng.item.getOrDefault(key, "");
 		if (picked.equals("best") || picked.isEmpty() && m.selected.isEmpty()) return choices.isEmpty() ? "" : choices.getFirst().name();
 		return picked.isEmpty() ? m.selected : picked;
 	}
 
-	private static Rows.Row picker(java.util.function.Supplier<RngMeters.Meter> meter, java.util.function.Supplier<String> key) {
+	/** Every item on the meter with what you earn while it is selected. */
+	private static Rows.Row picker(Supplier<MeterProfit> meter, Supplier<String> key) {
 		return new Rows.Dropdown("RNG meter item", "The profit above counts with this one", () -> {
-			RngMeters.Meter m = meter.get();
-			List<String> out = new ArrayList<>(List.of("Selected in game" + (m.selected.isEmpty() ? "" : ": " + m.selected), "Always the best one"));
-			out.addAll(m.items.keySet());
+			MeterProfit p = meter.get();
+			String selected = p.meter().selected;
+			List<String> out = new ArrayList<>(List.of("Selected in game" + (selected.isEmpty() ? "" : ": " + selected), "Always the best one"));
+			for (String name : p.meter().items.keySet()) {
+				RngMeters.Choice c = p.find(name);
+				out.add(name + (c == null || !Prices.ready() ? "" : "  " + p.text(c)));
+			}
 			return out;
 		}, () -> {
 			String picked = Config.get().rng.item.getOrDefault(key.get(), "");
 			if (picked.isEmpty()) return 0;
-			return picked.equals("best") ? 1 : 2 + Math.max(0, new ArrayList<>(meter.get().items.keySet()).indexOf(picked));
+			return picked.equals("best") ? 1 : 2 + Math.max(0, new ArrayList<>(meter.get().meter().items.keySet()).indexOf(picked));
 		}, v -> {
 			if (v == 0) Config.get().rng.item.remove(key.get());
-			else Config.get().rng.item.put(key.get(), v == 1 ? "best" : new ArrayList<>(meter.get().items.keySet()).get(v - 2));
+			else Config.get().rng.item.put(key.get(), v == 1 ? "best" : new ArrayList<>(meter.get().meter().items.keySet()).get(v - 2));
 		});
 	}
 
-	/** The items worth the most on the meter, best first. */
-	private static List<InfoLine> best(RngMeters.Meter m, List<RngMeters.Choice> choices, String chosen, String unit) {
-		List<InfoLine> out = new ArrayList<>();
+	/** What you earn in total with each item selected, best first. */
+	static List<InfoLine> best(MeterProfit p, String chosen) {
 		if (!Prices.ready()) return List.of(Parts.quiet("Waiting for prices"));
+		List<InfoLine> out = new ArrayList<>();
 		int rank = 0;
-		for (RngMeters.Choice c : choices) {
+		for (RngMeters.Choice c : p.choices()) {
 			boolean mine = c.name().equals(chosen);
 			if (++rank > CHOICES && !mine) continue;
-			if (c.extra() <= 0 && !mine) continue;
 			int color = rank == 1 ? Parts.l().accent : mine ? Parts.l().good : Parts.l().text;
-			out.add(InfoLine.of(rank + ". " + c.name() + (c.name().equals(m.selected) ? "  (selected)" : ""), color,
-				"+" + Txt.compact(c.extra()) + " per " + unit + ", one every " + Txt.commas(c.runs()), color == Parts.l().text ? Parts.l().subtext : color));
+			double v = p.perRun(c);
+			out.add(InfoLine.of(rank + ". " + c.name() + (c.name().equals(p.meter().selected) ? "  (selected)" : ""), color,
+				p.text(c) + ", one every " + Txt.commas(c.runs()), v < 0 ? Parts.l().bad : Parts.l().good));
 		}
-		if (out.isEmpty()) out.add(Parts.quiet("Nothing on this meter sells for more than its chest costs"));
+		if (out.isEmpty()) out.add(Parts.quiet("Nothing on this meter yet"));
 		return out;
+	}
+
+	static Rows.Row menuList() {
+		Config.Rng c = Config.get().rng;
+		return new Rows.Toggle("Profit in the RNG meter menu", "Beside the menu in the game, for every item on it", () -> c.menu, v -> c.menu = v);
 	}
 
 	private static List<InfoLine> progress(RngMeters.Meter m) {
@@ -100,16 +114,12 @@ final class CombatTabs {
 			return now != null ? now : SlayerData.bosses().getFirst();
 		}
 
-		private static RngMeters.Meter meter() {
-			return RngMeters.slayer(boss());
-		}
-
-		private static List<RngMeters.Choice> choices() {
-			return RngMeters.choices(meter(), Prices::sell, SlayerTracker.magicFind(), SlayerTracker.meterXp(boss()));
+		private static MeterProfit meter() {
+			return MeterProfit.slayer(boss());
 		}
 
 		private static String chosen() {
-			return meterItem(meter(), choices(), boss().boss());
+			return meterItem(meter(), boss().boss());
 		}
 
 		private static List<InfoLine> profit() {
@@ -157,13 +167,14 @@ final class CombatTabs {
 			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("RNG meter"));
 			rows.add(picker(Slayers::meter, () -> boss().boss()));
-			rows.add(new Rows.Info(() -> best(meter(), choices(), chosen(), "boss")));
-			rows.add(new Rows.Info(() -> progress(meter())));
+			rows.add(new Rows.Info(() -> best(meter(), chosen())));
+			rows.add(new Rows.Info(() -> progress(meter().meter())));
 			rows.add(Parts.section("Your speed"));
 			rows.add(new Rows.Info(Slayers::speed));
 			rows.add(Parts.section("On screen"));
 			rows.add(Parts.panel("session", "Session panel", "Slayer profit, speed and overdue drops together"));
-			rows.add(Parts.panel("rng", "RNG meter panel", "Your selected item, progress and chance"));
+			rows.add(Parts.panel("rng", "RNG meter panel", "Your selected item, progress, chance and profit"));
+			rows.add(menuList());
 			rows.add(new Rows.Toggle("Spawn and kill time", "In the session panel", () -> c.timers, v -> c.timers = v));
 			rows.add(new Rows.Toggle("Count Magic Find", "Raises the odds of rare drops the way the game does", () -> c.countMagicFind, v -> c.countMagicFind = v));
 		}
@@ -182,16 +193,12 @@ final class CombatTabs {
 			return DungeonDrops.of(last).isEmpty() ? "F7" : last;
 		}
 
-		private static RngMeters.Meter meter() {
-			return RngMeters.dungeon(floor());
-		}
-
-		private static List<RngMeters.Choice> choices() {
-			return RngMeters.choices(meter(), Prices::sell, 1, DungeonDrops.S_PLUS);
+		private static MeterProfit meter() {
+			return MeterProfit.dungeon(floor());
 		}
 
 		private static String chosen() {
-			return meterItem(meter(), choices(), RngMeters.dungeonKey(floor()));
+			return meterItem(meter(), RngMeters.dungeonKey(floor()));
 		}
 
 		private static List<InfoLine> profit() {
@@ -244,14 +251,15 @@ final class CombatTabs {
 			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("Best item for your RNG meter"));
 			rows.add(picker(Dungeons::meter, () -> RngMeters.dungeonKey(floor())));
-			rows.add(new Rows.Info(() -> best(meter(), choices(), chosen(), "run")));
-			rows.add(new Rows.Info(() -> progress(meter())));
-			rows.add(new Rows.Note("Counts with S+ runs and with what each item adds to the price of its chest."));
+			rows.add(new Rows.Info(() -> best(meter(), chosen())));
+			rows.add(new Rows.Info(() -> progress(meter().meter())));
+			rows.add(new Rows.Note("Your total profit with that item selected, counted with S+ runs and with what the item adds to the price of its chest."));
 			rows.add(Parts.section("This session"));
 			rows.add(new Rows.Info(Dungeons::session));
 			rows.add(Parts.section("On screen"));
 			rows.add(Parts.panel("session", "Session panel", "Dungeon profit, keys, Kismets and run timer"));
-			rows.add(Parts.panel("rng", "RNG meter panel", "Your selected item, progress and chance"));
+			rows.add(Parts.panel("rng", "RNG meter panel", "Your selected item, progress, chance and profit"));
+			rows.add(menuList());
 			rows.add(new Rows.Toggle("Chest profit", "Lists loot and profit beside reward chests, best chest first", () -> c.chestProfit, v -> c.chestProfit = v));
 			rows.add(new Rows.Toggle("Count essence", null, () -> c.includeEssence, v -> c.includeEssence = v));
 		}

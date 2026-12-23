@@ -80,4 +80,41 @@ class RngMetersTest {
 		assertEquals(666_666, core.required);
 		assertTrue(RngMeters.slayer(SlayerData.find("Sven Packmaster", 5)).items.containsKey("Plasma Nucleus"));
 	}
+
+	@Test
+	void readsProgressBehindTheBarOfTheSelectedItem() {
+		RngMeters.Read r = RngMeters.parse(List.of("§7Odds: §9Rare §7(§8§m1%§r §71.4%)", "", "§7Progress: §d10%", "§d§l§m    §f§l§m      §r §d32,000§5/§d320k", "§a§lSELECTED"));
+		assertEquals(32_000, r.stored());
+		assertEquals(320_000, r.required());
+	}
+
+	@Test
+	void totalProfitIsTheAverageWithThatItemSelected() {
+		var prices = java.util.Map.of("NECRON_HANDLE", 500e6, "RECOMBOBULATOR_3000", 8e6);
+		java.util.function.ToDoubleFunction<String> price = id -> prices.getOrDefault(id, 0.0);
+		RngMeters.Meter m = RngMeters.dungeon("M7");
+		double base = RngMeters.average(m, "", price, 1, DungeonDrops.S_PLUS) - 2e6;
+		MeterProfit p = new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, price, 1, DungeonDrops.S_PLUS), base, 0, DungeonDrops.S_PLUS, 1);
+		RngMeters.Choice c = p.find("Necron's Handle");
+		assertEquals(RngMeters.average(m, "Necron's Handle", price, 1, DungeonDrops.S_PLUS) - 2e6, p.perRun(c), 1);
+		assertTrue(p.text(c).endsWith(" per run"), p.text(c));
+	}
+
+	@Test
+	void showsLossesPerHour() {
+		RngMeters.Choice c = new RngMeters.Choice("Rock", new RngMeters.Item(), 0, 0, 1);
+		RngMeters.Meter m = new RngMeters.Meter();
+		assertEquals("-3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), -100_000, 30, 1, 1).text(c));
+		assertEquals("+3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), 100_000, 30, 1, 1).text(c));
+	}
+
+	@Test
+	void metersWithoutRunsShowWhatTheirXpIsWorth() {
+		RngMeters.Meter m = new RngMeters.Meter();
+		RngMeters.Item i = new RngMeters.Item();
+		i.required = 150_000;
+		m.items.put("Book", i);
+		MeterProfit p = MeterProfit.other(m);
+		assertEquals("0 per 1k XP", p.text(p.choices().getFirst()));
+	}
 }

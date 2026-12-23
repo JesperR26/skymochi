@@ -23,6 +23,8 @@ public final class RngMeters {
 	private static final Pattern PERCENT = Pattern.compile("([\\d,]*\\.?\\d+)%");
 	private static final Pattern ONE_IN = Pattern.compile("1(?: in |/)([\\d,.]+[kKmM]?)");
 	private static final Pattern PROGRESS = Pattern.compile("([\\d,.]+[kKmM]?)/([\\d,.]+[kKmM]?)");
+	/** The selected item has its progress behind a bar, on a line without a name. */
+	private static final Pattern BAR = Pattern.compile("[\\s-]*[\\d,.]+[kKmM]?/[\\d,.]+[kKmM]?\\s*");
 	private static final Pattern FLOOR = Pattern.compile("\\(([FM][1-7])\\)|(?:^| )([FM][1-7])(?:$| )");
 	private static final Pattern PLACE = Pattern.compile("Floor ([IV]+)\\b");
 	private static final Pattern SET = Pattern.compile("^You set your (.+?) RNG Meter to drop (.+?)!$");
@@ -69,6 +71,7 @@ public final class RngMeters {
 
 	private static Data data = new Data();
 	private static String lastFloor = "";
+	private static String open = "";
 
 	private RngMeters() {
 	}
@@ -187,11 +190,26 @@ public final class RngMeters {
 		return sum;
 	}
 
+	/** The meter whose menu is open, or nothing. */
+	public static String open() {
+		return Menus.current() == null ? "" : open;
+	}
+
+	/** Whether this item is on a meter that was seen in the game. */
+	public static boolean has(String key, String id) {
+		Meter m = data.meters.get(key);
+		return m != null && m.items.values().stream().anyMatch(i -> i.id.equals(id));
+	}
+
 	/** Adds the score of a finished run to the item selected for that floor. */
 	public static void addScore(String floor, double score) {
-		Meter m = data.meters.get(dungeonKey(floor));
+		addXp(dungeonKey(floor), score);
+	}
+
+	public static void addXp(String key, double xp) {
+		Meter m = data.meters.get(key);
 		if (m == null || m.selected.isEmpty()) return;
-		m.stored += score;
+		m.stored += xp;
 		save();
 	}
 
@@ -228,7 +246,7 @@ public final class RngMeters {
 					if (v >= 1) min = Math.min(min, 1 / v);
 				}
 				if (min != Double.MAX_VALUE && odds == 0) odds = Math.min(1, min);
-			} else if (low.contains("xp") || low.contains("score")) {
+			} else if (low.contains("xp") || low.contains("score") || BAR.matcher(l).matches()) {
 				Matcher m = PROGRESS.matcher(l);
 				if (m.find()) {
 					stored = Txt.num(m.group(1));
@@ -268,6 +286,7 @@ public final class RngMeters {
 	}
 
 	public static void onMenu(Menus.View v) {
+		open = "";
 		Matcher t = TITLE.matcher(v.title());
 		if (!t.matches()) return;
 		String name = t.group(3).trim();
@@ -299,6 +318,7 @@ public final class RngMeters {
 			if (r.required > 0) stored = Math.max(stored, r.stored);
 		}
 		if (found.isEmpty()) return;
+		open = key;
 		int page = 1;
 		int pages = 1;
 		if (t.group(1) != null) {

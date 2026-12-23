@@ -6,7 +6,7 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.2.0.jar` in your `mods` folder.
+3. Put `skymochi-2.2.1.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -33,11 +33,12 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 **Combat**
 - **Slayers**: profit per boss and per hour. The boss follows your quest, and your own speed is measured while you play.
 - **Overdue**: how far you are past the average for a drop. Magic Find is read again for every kill, or you type it in.
+- **RNG meters**: your profit or loss per hour behind every item, on the pages, on the HUD and beside the meter menu in the game. Works for slayers, dungeons and the nucleus. Meters without runs show what 1,000 XP is worth.
 - **Dungeons**: pick a floor and see which RNG meter item earns the most per run. Chest keys and Kismet Feathers are counted by themselves.
 - **Crimson Gear**: every material for stars and tiers, essence, teeth, pearls and coins included.
 
 **Mining**
-- **Tick Speed**: the tick thresholds next to your own mining speed.
+- **Tick Speed**: the tick thresholds next to your own mining speed. The panel only shows on mining islands.
 - **Mineshafts**: a tracker and campfire reminders.
 - **Nucleus**: a route with ordered waypoints.
 - **Bal**: hits with Terminator, Terror armor and Wither Cloak.

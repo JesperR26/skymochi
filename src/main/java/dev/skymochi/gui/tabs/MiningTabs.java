@@ -15,6 +15,7 @@ import dev.skymochi.mining.MiningMath;
 import dev.skymochi.mining.MiningSpeed;
 import dev.skymochi.mining.Nucleus;
 import dev.skymochi.mining.Shaft;
+import dev.skymochi.rng.MeterProfit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -105,7 +106,7 @@ final class MiningTabs {
 			rows.add(new Rows.Slider("Speed boost", "To see your ticks during an ability", 0, 400, 10, () -> c.boostPercent, v -> c.boostPercent = v, v -> "+" + v + "%").input());
 			rows.add(new Rows.Info(MiningTabs::thresholds));
 			rows.add(new Rows.Toggle("List every step", "Instead of only the ones near your speed", () -> everyStep, v -> everyStep = v).input());
-			rows.add(new Rows.Toggle("Panel while mining", "Your ticks on the block you look at and what the next step needs", () -> c.ticksHud, v -> c.ticksHud = v));
+			rows.add(new Rows.Toggle("Panel on mining islands", "Your ticks on the block you look at and what the next step needs", () -> c.ticksHud, v -> c.ticksHud = v));
 			rows.add(new Rows.Toggle("Read speed from tab list", "Needs the Stats widget with Mining Speed, set up with /tab", () -> c.autoSpeed, v -> c.autoSpeed = v));
 			rows.add(Parts.closed("Speed the tab list does not show"));
 			rows.add(new Rows.Number("Mining Speed", "Used when the tab list does not show it", "", () -> c.manualSpeed, v -> c.manualSpeed = (int) v));
@@ -161,6 +162,12 @@ final class MiningTabs {
 			rows.add(new Rows.Slider("Next stop within", "How close you need to get before the next one lights up", 2, 20, 1, () -> c.waypointReach, v -> c.waypointReach = v,
 				v -> v + " blocks"));
 			rows.add(new Rows.Toggle("Loop the route", null, () -> c.waypointsLoop, v -> c.waypointsLoop = v));
+			rows.add(Parts.section("RNG meter"));
+			rows.add(new Rows.Info(() -> {
+				MeterProfit p = MeterProfit.nucleus();
+				return p == null ? List.of(Parts.quiet("Open the Crystal Nucleus RNG meter once and its items show here")) : CombatTabs.best(p, p.meter().selected);
+			}));
+			rows.add(CombatTabs.menuList());
 			rows.add(Parts.section("Your own route"));
 			rows.add(new Rows.Buttons("Clipboard", () -> "Share a route or use one from somebody else",
 				List.of(new Rows.Action("Paste", () -> clipboard(screen)), new Rows.Action("Copy", () -> Minecraft.getInstance().keyboardHandler.setClipboard(Nucleus.exportRoute())))));
