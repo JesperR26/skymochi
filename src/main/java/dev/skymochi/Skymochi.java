@@ -9,6 +9,8 @@ import dev.skymochi.core.Menus;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.core.Txt;
+import dev.skymochi.cosmetics.CosmeticLayer;
+import dev.skymochi.cosmetics.Cosmetics;
 import dev.skymochi.diana.Diana;
 import dev.skymochi.drops.DropTracker;
 import dev.skymochi.dungeon.DungeonTracker;
@@ -42,12 +44,14 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.LivingEntityRenderLayerRegistrationCallback;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -108,6 +112,9 @@ public class Skymochi implements ClientModInitializer {
 		ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
 			if (screen instanceof AbstractContainerScreen<?> c) ScreenEvents.afterExtract(screen).register((s, g, mx, my, d) -> ChestOverlay.render(c, g));
 		});
+		LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
+			if (renderer instanceof AvatarRenderer<?> avatar) helper.register(new CosmeticLayer(avatar));
+		});
 		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> saveAll());
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> saveAll());
 	}
@@ -160,6 +167,7 @@ public class Skymochi implements ClientModInitializer {
 		SwapHandler.tick(mc);
 
 		Zoom.tick(mc);
+		Cosmetics.tick(mc);
 		Sky.tick(mc);
 		Menus.tick(mc);
 		SessionEngine.tick(mc);

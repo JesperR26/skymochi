@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 
-/** Web requests off the game thread. Nothing about the player is sent beyond what is in the address. */
+/** Web requests off the game thread. Nothing about the player is sent beyond what is in the address and, for sharing cosmetics, the body. */
 public final class Http {
 	private static HttpClient client;
 
@@ -28,10 +28,21 @@ public final class Http {
 		return client;
 	}
 
+	public static CompletableFuture<String> put(String url, String json) {
+		return send(request(url).header("Content-Type", "application/json").PUT(HttpRequest.BodyPublishers.ofString(json)));
+	}
+
 	public static CompletableFuture<String> get(String url) {
-		HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "SkyMochi/" + Skymochi.version())
-			.header("Accept", "application/json").GET().build();
-		return client().sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
+		return send(request(url).GET());
+	}
+
+	private static HttpRequest.Builder request(String url) {
+		return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "SkyMochi/" + Skymochi.version())
+			.header("Accept", "application/json");
+	}
+
+	private static CompletableFuture<String> send(HttpRequest.Builder req) {
+		return client().sendAsync(req.build(), HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
 			if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());
 			return r.body();
 		});

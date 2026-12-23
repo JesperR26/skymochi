@@ -21,7 +21,8 @@ public final class Tabs {
 			new Group("Gathering", Items.DIAMOND_PICKAXE, List.of(new MiningTab(), new FishingTab(), new SafariTab())),
 			new Group("Progress", Items.EXPERIENCE_BOTTLE, List.of(new SkillsTab(), new PetsTab(), new BoardsTab())),
 			new Group("Gear", Items.NETHERITE_CHESTPLATE, List.of(new LoadoutTabs.Loadouts(), new LoadoutTabs.Armor(), new LookTabs.Zoom())),
-			new Group("Look", Items.PAINTING, List.of(new LookTabs.Panels(), new LookTabs.Appearance())));
+			new Group("Look", Items.PAINTING, List.of(new LookTabs.Panels(), new LookTabs.Appearance())),
+			new Group("Cosmetics", Items.ELYTRA, CosmeticTabs.all()));
 	}
 
 	public static List<Tab> all(List<Group> groups) {

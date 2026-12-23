@@ -1,0 +1,38 @@
+some changes i need made down below. if stuff can be done automatically that now isn't (maybe force /rng not needed and mod auto finds the info) make those changes. maybe categorize everything a bit neater. stuff that now is counted in the mod maybe widget on display instead. rest tidy things up and make it cool
+
+import trophy fish stats and catches alr done
+waypoints for said "narrow it down"
+
+crimson
+under you need all the materials not only essence
+
+in leaderboards
+dropdown menus for the different choices
+search bar for player names and specific leaderboards/categorys
+your own spot on the lb
+
+pets
+dropdown menus
+add section to chose rarity and to calc specific pet
+
+
+dungeons
+/rng shows up in the ingame menu, add selection for which floor and add which item is bvest to rng meter for profit per run to be highest
+
+chest key and kismet need to be auto counted instead of being a option
+
+slayers
+rng shows up in the ingame menu, boss should auto select based on active slayer
+speed needs to be calculated by mod itself during gameplay
+
+overdue
+auto grab magic find but also hold mf as a selectable option (mf changes per drop dropped calc constantly)
+
+appearance
+ability to add custom image as background on the mod
+
+misc
+change skymochi to have cappitle M
+
+additional ideas
+cosmetics like sbe used to have. character model customization, name colors, full name editing, capes like old NEU mod used to have (please give them the physics and add the black portal thingie one, add alot tho) everyone using the mod can only see them samething as sbe had

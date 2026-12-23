@@ -4,7 +4,6 @@ import dev.skymochi.config.Config;
 import dev.skymochi.core.ItemNames;
 import dev.skymochi.core.Items;
 import dev.skymochi.core.Menus;
-import dev.skymochi.core.Prices;
 import dev.skymochi.core.Txt;
 import dev.skymochi.drops.SlayerData;
 import dev.skymochi.dungeon.DungeonDrops;

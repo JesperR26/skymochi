@@ -65,7 +65,7 @@ public final class Skills {
 		return lastSkill;
 	}
 
-	/** Action bar text without colour codes. */
+	/** Action bar text without color codes. */
 	public static void onActionBar(String text) {
 		Matcher m = BAR.matcher(text);
 		if (!m.find()) return;

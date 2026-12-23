@@ -1,6 +1,7 @@
 package dev.skymochi.gui;
 
 import java.util.List;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 
 /** One page of the settings menu. */
 public abstract class Tab {
@@ -13,6 +14,17 @@ public abstract class Tab {
 	}
 
 	public abstract void build(List<Rows.Row> rows, MainScreen screen);
+
+	/** Width of a column on the right that does not scroll, or 0 for none. */
+	public int side() {
+		return 0;
+	}
+
+	public void drawSide(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+	}
+
+	public void dragSide(double dx) {
+	}
 
 	/** Called when the page is opened, for tabs that load something. */
 	public void opened() {

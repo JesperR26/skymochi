@@ -25,5 +25,8 @@ SOFTWARE.
 Item names, pet and slayer numbers come from the NotEnoughUpdates repository
 (MIT License, Copyright (c) 2020 Moulberry), under the same terms as above.
 
+The coin fees for prestiging Kuudra armor come from the SkyHanni repository
+(MIT License, Copyright (c) 2022 hannibal2), under the same terms as above.
+
 The bundled fonts are under the SIL Open Font License 1.1. Their licenses are
 in src/main/resources/licenses.

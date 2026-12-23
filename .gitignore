@@ -10,3 +10,4 @@ run/
 .settings/
 bin/
 .DS_Store
+logs/

@@ -13,7 +13,7 @@ public final class Txt {
 	private Txt() {
 	}
 
-	/** Removes § colour codes and trims. Icons such as ❄ are kept. */
+	/** Removes § color codes and trims. Icons such as ❄ are kept. */
 	public static String strip(String s) {
 		return s == null ? "" : CODES.matcher(s).replaceAll("").trim();
 	}

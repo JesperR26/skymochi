@@ -1,9 +1,14 @@
 package dev.skymochi.test;
 
+import com.google.gson.Gson;
 import com.mojang.authlib.GameProfile;
+import com.sun.net.httpserver.HttpServer;
 import dev.skymochi.config.Config;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
+import dev.skymochi.cosmetics.Extras;
+import dev.skymochi.cosmetics.Outfit;
+import dev.skymochi.cosmetics.Sharing;
 import dev.skymochi.drops.DropTracker;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.TrophyLog;
@@ -30,16 +35,24 @@ import dev.skymochi.skills.Skills;
 import dev.skymochi.slayer.SlayerTracker;
 import dev.skymochi.zoom.Zoom;
 import java.lang.reflect.Field;
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.gui.components.ChatComponent;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
+import net.minecraft.client.multiplayer.chat.GuiMessage;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
@@ -92,6 +105,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				fishing();
 				pets();
 				zoom();
+				cosmetics();
 			}
 			if (!part.equals("features")) {
 				tab("Area: The End", " Mining Speed: ⸕2,431", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
@@ -104,6 +118,16 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				looks();
 				if (Boolean.getBoolean("skymochi.test.online")) online();
 			}
+		}
+	}
+
+	private static final Class<?> PAGE = page();
+
+	private static Class<?> page() {
+		try {
+			return Class.forName("dev.skymochi.gui.tabs.CosmeticTabs$Page");
+		} catch (ClassNotFoundException e) {
+			throw new IllegalStateException(e);
 		}
 	}
 
@@ -304,8 +328,9 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		close();
 		chat("§aYou set your §cCatacombs (M7) §aRNG Meter §ato drop §5Implosion§a!");
 		checkClient("the selected item is read from chat", () -> RngMeters.dungeon("M7").selected.equals("Implosion"));
+		double before = c.computeOnClient(mc -> RngMeters.dungeon("M7").stored);
 		chat("                Team Score: 305 (S+)");
-		checkClient("the score fills the meter", () -> RngMeters.dungeon("M7").stored == 305);
+		checkClient("the score fills the meter", () -> RngMeters.dungeon("M7").stored == before + 305);
 	}
 
 	private void mineshaft() throws ReflectiveOperationException {
@@ -423,6 +448,167 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.getInput().releaseKey(o -> o.keyShift);
 	}
 
+	private static Outfit outfit(java.util.function.Consumer<Outfit> change) {
+		Outfit o = new Outfit();
+		change.accept(o);
+		return o;
+	}
+
+	private void cosmetics() throws ReflectiveOperationException {
+		command("time set noon");
+		hold(ItemStack.EMPTY);
+		UUID buddy = UUID.fromString("11111111-2222-4333-8444-555555555555");
+		UUID shy = UUID.fromString("11111111-2222-4333-8444-666666666666");
+		Outfit big = outfit(o -> {
+			o.cape = "black_hole";
+			o.name = "Biggest Fan";
+			o.nameStyle = 2;
+			o.wings = "Butterfly";
+			o.wingsColor = 0x3FA2FF;
+			o.hat = "Crown";
+			o.head = 150;
+		});
+		Outfit small = outfit(o -> {
+			o.cape = "mochi";
+			o.height = 60;
+			o.hat = "Bunny Ears";
+			o.hatColor = 0xF7F0EC;
+		});
+		byte[] list = new Gson().toJson(Map.of("players", Map.of(buddy.toString(), big, shy.toString(), small))).getBytes(StandardCharsets.UTF_8);
+		HttpServer server;
+		try {
+			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		} catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+		server.createContext("/outfits", x -> {
+			x.sendResponseHeaders(200, list.length);
+			x.getResponseBody().write(list);
+			x.close();
+		});
+		server.start();
+		c.runOnClient(mc -> {
+			Config.get().cosmetics.server = "http://127.0.0.1:" + server.getAddress().getPort() + "/";
+			Sharing.refresh();
+		});
+		c.waitTicks(40);
+		checkClient("looks of others come from the server", () -> Sharing.players() == 2);
+		server.stop(0);
+		c.runOnClient(mc -> {
+			poke(net.minecraft.client.gui.Hud.class, "isHidden", mc.gui.hud, true);
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			Config.get().cosmetics.share = false;
+			Outfit own = Config.get().cosmetics.own;
+			own.cape = "portal";
+			own.name = "Mochi King";
+			own.nameStyle = 4;
+			own.badge = "★";
+			try {
+				Map<UUID, PlayerInfo> known = (Map<UUID, PlayerInfo>) field(ClientPacketListener.class, "playerInfoMap").get(mc.getConnection());
+				int i = 0;
+				for (UUID id : List.of(buddy, shy)) {
+					GameProfile profile = new GameProfile(id, i == 0 ? "Buddy" : "Shy");
+					known.put(id, new PlayerInfo(profile, false));
+					RemotePlayer p = new RemotePlayer(mc.level, profile);
+					p.setId(90_000 + i);
+					double side = i == 0 ? -2.2 : 2.2;
+					p.snapTo(mc.player.getX() + side, mc.player.getY(), mc.player.getZ() + 0.5, 0, 0);
+					p.setYBodyRot(0);
+					p.setYHeadRot(0);
+					mc.level.addEntity(p);
+					i++;
+				}
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+			mc.player.snapTo(mc.player.getX(), mc.player.getY(), mc.player.getZ(), 0, 0);
+			mc.player.setYBodyRot(0);
+		});
+		c.waitTicks(50);
+		shot("cape-portal");
+		for (String cape : List.of("gateway", "void_tunnel", "lava", "hologram")) {
+			c.runOnClient(mc -> Config.get().cosmetics.own.cape = cape);
+			c.waitTicks(20);
+			shot("cape-" + cape);
+		}
+		c.runOnClient(mc -> mc.player.setYRot(35));
+		c.getInput().holdKey(o -> o.keyUp);
+		c.getInput().holdKey(o -> o.keySprint);
+		c.waitTicks(16);
+		c.takeScreenshot("cape-running");
+		c.getInput().pressKey(o -> o.keyJump);
+		c.waitTicks(7);
+		c.takeScreenshot("cape-jumping");
+		c.getInput().releaseKey(o -> o.keyUp);
+		c.getInput().releaseKey(o -> o.keySprint);
+		c.waitTicks(30);
+		c.getInput().holdKey(o -> o.keyShift);
+		c.waitTicks(30);
+		shot("cape-sneaking");
+		c.getInput().releaseKey(o -> o.keyShift);
+		c.runOnClient(mc -> {
+			poke(net.minecraft.client.gui.Hud.class, "isHidden", mc.gui.hud, false);
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+		});
+		String real = c.computeOnClient(mc -> mc.getUser().getName());
+		chat("§b[MVP§c+§b] " + real + "§f: hello");
+		chat("§9Party §8> §a[VIP] Buddy§f: hey " + real);
+		chat("Shylock and buddy are not players");
+		c.waitTicks(4);
+		List<String> lines = c.computeOnClient(mc -> {
+			try {
+				List<GuiMessage> all = (List<GuiMessage>) field(ChatComponent.class, "allMessages").get(mc.gui.hud.getChat());
+				return all.stream().limit(3).map(m -> m.content().getString()).toList();
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+		check(lines.get(2).contains("★ Mochi King") && !lines.get(2).contains(real), "your own name changes in chat: " + lines.get(2));
+		check(lines.get(1).contains("Biggest Fan") && lines.get(1).contains("Mochi King"), "names of others change in chat: " + lines.get(1));
+		check(lines.get(0).equals("Shylock and buddy are not players"), "other words stay the same: " + lines.get(0));
+		shot("chat-names");
+		c.runOnClient(mc -> {
+			Outfit own = Config.get().cosmetics.own;
+			own.hat = "Wizard Hat";
+			own.hatColor = 0x4B3AA8;
+			own.wings = "Dragon";
+			own.wingsColor = 0x8E2BD9;
+		});
+		for (String page : List.of("Capes", "Name", "Player Model", "Sharing")) {
+			c.setScreen(() -> new MainScreen(null, page));
+			c.waitTicks(60);
+			shot("tab-" + page.toLowerCase(Locale.ROOT).replace(' ', '-'));
+		}
+		// Every hat and every pair of wings once, next to each other.
+		c.runOnClient(mc -> Config.get().cosmetics.own.cape = "");
+		c.setScreen(() -> new MainScreen(null, "Player Model"));
+		c.waitTicks(10);
+		int size = c.computeOnClient(mc -> mc.getWindow().getGuiScale());
+		check(size > 0, "the menu has a scale");
+		for (int i = 1; i < Extras.HATS.size(); i++) {
+			String hat = Extras.HATS.get(i);
+			String wings = Extras.WINGS.get(i % Extras.WINGS.size());
+			boolean front = i > 6;
+			c.runOnClient(mc -> {
+				Outfit own = Config.get().cosmetics.own;
+				own.hat = hat;
+				own.hatColor = Extras.hatColor(hat);
+				own.wings = wings;
+				own.wingsColor = Extras.wingsColor(wings);
+				poke(PAGE, "turn", null, front ? 25F : 155F);
+			});
+			c.waitTicks(4);
+			c.takeScreenshot("wear-" + hat.toLowerCase(Locale.ROOT).replace(' ', '-'));
+		}
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> {
+			Config.get().cosmetics.own = new Outfit();
+			Config.get().cosmetics.server = "";
+			mc.level.removeEntity(90_000, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+			mc.level.removeEntity(90_001, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+		});
+	}
+
 	private void tabs() throws ReflectiveOperationException {
 		hold(FakeSkyblock.skyblock(Items.GOLDEN_HELMET, "§6Hot Crimson Helmet", "HOT_CRIMSON_HELMET", t -> t.putInt("upgrade_level", 3)));
 		c.runOnClient(mc -> Config.get().pets.xpPerHour.put("Combat", 1_500_000));
@@ -452,14 +638,30 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.waitTicks(4);
 	}
 
+	private static Object peek(Class<?> type, String name, Object of) {
+		try {
+			return field(type, name).get(of);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static void poke(Class<?> type, String name, Object of, Object value) {
+		try {
+			field(type, name).set(of, value);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
 	/** Clicks the control of a row, scrolling to it first. */
 	private void clickRow(String label, int fromRight) {
 		double[] at = c.computeOnClient(mc -> {
 			MainScreen s = (MainScreen) mc.gui.screen();
 			float top = 0;
-			for (Rows.Row row : (List<Rows.Row>) field(MainScreen.class, "rows").get(s)) {
-				if (label.equals(field(Rows.Row.class, "label").get(row))) {
-					field(MainScreen.class, "scrollTarget").set(s, Math.max(0, top - 60));
+			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", s)) {
+				if (label.equals(peek(Rows.Row.class, "label", row))) {
+					poke(MainScreen.class, "scrollTarget", s, Math.max(0, top - 60));
 					return new double[]{0};
 				}
 				top += row.height();
@@ -472,11 +674,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		}
 		c.waitTicks(20);
 		at = c.computeOnClient(mc -> {
-			for (Rows.Row row : (List<Rows.Row>) field(MainScreen.class, "rows").get(mc.gui.screen())) {
-				if (!label.equals(field(Rows.Row.class, "label").get(row))) continue;
+			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", mc.gui.screen())) {
+				if (!label.equals(peek(Rows.Row.class, "label", row))) continue;
 				int scale = mc.getWindow().getGuiScale();
-				return new double[]{(field(Rows.Row.class, "x").getInt(row) + field(Rows.Row.class, "w").getInt(row) - fromRight) * (double) scale,
-					(field(Rows.Row.class, "y").getInt(row) + row.height() / 2.0 - 2) * scale};
+				return new double[]{((int) peek(Rows.Row.class, "x", row) + (int) peek(Rows.Row.class, "w", row) - fromRight) * (double) scale,
+					((int) peek(Rows.Row.class, "y", row) + row.height() / 2.0 - 2) * scale};
 			}
 			return null;
 		});
@@ -508,7 +710,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 	private void clicks() {
 		c.setScreen(() -> new MainScreen(null, "Goals"));
 		c.waitTicks(10);
-		clickRow("Add an item", 40);
+		clickRow("Search an item", 40);
 		c.getInput().typeChars("hyperi");
 		c.waitTicks(8);
 		shot("goal-search");
@@ -580,7 +782,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			c.setScreen(() -> new MainScreen(null, "Appearance"));
 			shot("look-" + p.toLowerCase(java.util.Locale.ROOT));
 		}
-		// The key that opens colours and typing in a field.
+		// The key that opens colors and typing in a field.
 		c.setScreen(() -> new MainScreen(null, "Goals"));
 		c.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
 		c.waitTicks(3);

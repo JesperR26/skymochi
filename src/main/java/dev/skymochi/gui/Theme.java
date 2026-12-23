@@ -14,7 +14,7 @@ import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.Identifier;
 
-/** Draws everything with the colours, font and shapes picked under Appearance. */
+/** Draws everything with the colors, font and shapes picked under Appearance. */
 public final class Theme {
 	public static final String DEFAULT_FONT = "minecraft:default";
 	/** Font id to display name. Anything else a resource pack adds can be typed in by id. */
@@ -102,7 +102,7 @@ public final class Theme {
 		return (0.299 * (c >> 16 & 255) + 0.587 * (c >> 8 & 255) + 0.114 * (c & 255)) / 255;
 	}
 
-	/** Text colour that stays readable on top of {@code background}. */
+	/** Text color that stays readable on top of {@code background}. */
 	public static int on(int background) {
 		return luminance(background) > 0.55 ? 0xFF15101A : 0xFFFFFFFF;
 	}

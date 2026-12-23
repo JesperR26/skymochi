@@ -33,7 +33,7 @@ public final class Popup {
 	private float caret;
 	private boolean dragging;
 
-	/** @param color text colour per option, or null for the normal one */
+	/** @param color text color per option, or null for the normal one */
 	public Popup(int ax, int ay, int aw, int ah, List<String> options, int selected, IntUnaryOperator color, IntConsumer pick, int screenW, int screenH) {
 		this.options = List.copyOf(options);
 		this.selected = selected;

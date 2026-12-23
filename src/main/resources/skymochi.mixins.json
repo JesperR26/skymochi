@@ -3,13 +3,19 @@
 	"package": "dev.skymochi.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
+		"AvatarRenderStateMixin",
+		"AvatarRendererMixin",
 		"CameraMixin",
+		"CapeLayerMixin",
+		"ChatComponentMixin",
 		"ClientPacketListenerMixin",
 		"ContainerScreenAccessor",
 		"GuiMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
-		"MultiPlayerGameModeMixin"
+		"MultiPlayerGameModeMixin",
+		"PlayerModelMixin",
+		"PlayerTabOverlayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

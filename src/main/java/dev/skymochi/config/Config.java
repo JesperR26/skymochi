@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import dev.skymochi.Skymochi;
+import dev.skymochi.cosmetics.Outfit;
 import dev.skymochi.drops.SlayerData;
 import java.io.IOException;
 import java.io.Reader;
@@ -73,6 +74,7 @@ public class Config {
 	public Zoom zoom = new Zoom();
 	public Crimson crimson = new Crimson();
 	public Boards boards = new Boards();
+	public Cosmetics cosmetics = new Cosmetics();
 	public Alerts alerts = new Alerts();
 	public Prices prices = new Prices();
 
@@ -230,6 +232,23 @@ public class Config {
 		public boolean showOwnRank = true;
 		public String last = "networth-normal";
 		public String profileId = "";
+	}
+
+	public static class Cosmetics {
+		public boolean enabled = true;
+		public Outfit own = new Outfit();
+		/** Show what other players wear. */
+		public boolean others = true;
+		public boolean otherNames = true;
+		/** Sizes and poses, for yourself and others. */
+		public boolean bodies = true;
+		public boolean share = true;
+		public int capeWeight = 100;
+		public int capeWind = 100;
+		/** Another sharing server, or empty for the normal one. */
+		public String server = "";
+		/** What the server has, so it only hears about changes. */
+		public String sent = "";
 	}
 
 	public static class Alerts {
@@ -394,6 +413,13 @@ public class Config {
 		if (zoom == null) zoom = new Zoom();
 		if (crimson == null) crimson = new Crimson();
 		if (boards == null) boards = new Boards();
+		if (cosmetics == null) cosmetics = new Cosmetics();
+		if (cosmetics.own == null) cosmetics.own = new Outfit();
+		cosmetics.own.clean();
+		if (cosmetics.server == null) cosmetics.server = "";
+		if (cosmetics.sent == null) cosmetics.sent = "";
+		cosmetics.capeWeight = Math.clamp(cosmetics.capeWeight, 20, 250);
+		cosmetics.capeWind = Math.clamp(cosmetics.capeWind, 0, 300);
 		if (alerts == null) alerts = new Alerts();
 		if (prices == null) prices = new Prices();
 		session.idleSeconds = Math.clamp(session.idleSeconds, 15, 600);

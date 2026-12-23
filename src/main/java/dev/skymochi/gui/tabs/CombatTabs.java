@@ -18,7 +18,6 @@ import dev.skymochi.slayer.SlayerTracker;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 final class CombatTabs {
 	private static final int CHOICES = 8;

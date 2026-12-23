@@ -350,7 +350,7 @@ public final class Rows {
 			this.set = set;
 		}
 
-		/** Gives every option its own text colour. */
+		/** Gives every option its own text color. */
 		public Dropdown colors(IntUnaryOperator color) {
 			this.color = color;
 			return this;
@@ -733,7 +733,7 @@ public final class Rows {
 		}
 	}
 
-	/** A colour with a hex code. Click the swatch to open hue, shade and opacity controls. */
+	/** A color with a hex code. Click the swatch to open hue, shade and opacity controls. */
 	public static class Color extends Field {
 		private static final int BOX_H = 44;
 		private final IntSupplier get;
@@ -743,6 +743,13 @@ public final class Rows {
 		private float hue;
 		private float sat;
 		private float val;
+		private boolean solid;
+
+		/** Leaves out the bar for how see-through the color is. */
+		public Color solid() {
+			solid = true;
+			return this;
+		}
 
 		public Color(String label, IntSupplier get, IntConsumer set) {
 			super(label, null, 70, "#FFFFFF");
@@ -752,7 +759,7 @@ public final class Rows {
 
 		@Override
 		public int height() {
-			return open ? 24 + BOX_H + 22 : 24;
+			return open ? 24 + BOX_H + (solid ? 13 : 22) : 24;
 		}
 
 		@Override
@@ -803,6 +810,7 @@ public final class Rows {
 			for (int i = 0; i < 60; i++) g.fill(ax + aw * i / 60, hy, ax + aw * (i + 1) / 60, hy + 6, hsv((i + 0.5F) / 60, 1, 1));
 			int hx = ax + Math.round(hue * (aw - 1));
 			g.fill(hx - 1, hy - 1, hx + 2, hy + 7, 0xFFFFFFFF);
+			if (solid) return;
 			int oy = hy + 9;
 			int alpha = c >>> 24;
 			for (int i = 0; i < 60; i++) {
@@ -857,7 +865,7 @@ public final class Rows {
 				return true;
 			}
 			int ay = y + 24;
-			part = my < ay + BOX_H + 2 ? 1 : my < ay + BOX_H + 11 ? 2 : 3;
+			part = my < ay + BOX_H + 2 ? 1 : solid || my < ay + BOX_H + 11 ? 2 : 3;
 			drag(mx, my);
 			return true;
 		}

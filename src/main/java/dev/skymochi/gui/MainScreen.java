@@ -46,6 +46,8 @@ public class MainScreen extends Screen {
 	private float openAnim;
 	private long lastFrame = System.nanoTime();
 	private boolean rebuild;
+	/** The mouse went down in the column on the right. */
+	private boolean turning;
 	private int px;
 	private int py;
 	private int pw;
@@ -106,7 +108,17 @@ public class MainScreen extends Screen {
 	}
 
 	private int contentW() {
-		return pw - SIDEBAR - 24;
+		return pw - SIDEBAR - 24 - side();
+	}
+
+	/** Room the column on the right takes, with the gap in front of it. */
+	private int side() {
+		int w = tabs.get(tab).side();
+		return w == 0 ? 0 : w + 8;
+	}
+
+	private int sideX() {
+		return contentX() + contentW() + 8;
 	}
 
 	private int contentH() {
@@ -191,6 +203,7 @@ public class MainScreen extends Screen {
 			g.fill(cx + cw - 2, top, cx + cw, bottom, Theme.withAlpha(l.line, 160));
 			g.fill(cx + cw - 2, thumbY, cx + cw, thumbY + thumbH, l.accent);
 		}
+		if (side() > 0) t.drawSide(g, sideX(), top, t.side(), contentH());
 		if (popup != null) {
 			g.nextStratum();
 			popup.draw(g, realX, realY, dt);
@@ -357,6 +370,7 @@ public class MainScreen extends Screen {
 			return true;
 		}
 		int top = py + HEAD;
+		turning = side() > 0 && mx >= sideX() && my >= top && my < top + contentH();
 		if (my >= top && my < top + contentH()) {
 			for (Rows.Row r : new ArrayList<>(rows)) {
 				if (r.isOver(mx, my)) {
@@ -377,6 +391,7 @@ public class MainScreen extends Screen {
 			popup.drag(event.y());
 			return true;
 		}
+		if (turning) tabs.get(tab).dragSide(dx);
 		if (active == null) return super.mouseDragged(event, dx, dy);
 		active.drag(event.x(), event.y());
 		return true;
@@ -385,6 +400,7 @@ public class MainScreen extends Screen {
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
 		if (popup != null) popup.release();
+		turning = false;
 		if (active != null) {
 			active.release();
 			active = null;

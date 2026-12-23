@@ -1,17 +1,10 @@
 package dev.skymochi.gui.tabs;
 
 import dev.skymochi.config.Config;
-import dev.skymochi.core.Prices;
-import dev.skymochi.core.Txt;
-import dev.skymochi.drops.DropTracker;
-import dev.skymochi.drops.SlayerData;
 import dev.skymochi.gui.MainScreen;
 import dev.skymochi.gui.Rows;
-import dev.skymochi.gui.Rows.InfoLine;
 import dev.skymochi.gui.Tab;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** The pages Loadout Swapper already had. */

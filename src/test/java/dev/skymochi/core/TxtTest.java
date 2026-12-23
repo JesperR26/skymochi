@@ -25,7 +25,7 @@ class TxtTest {
 	}
 
 	@Test
-	void stripsColoursAndIcons() {
+	void stripsColorsAndIcons() {
 		assertEquals("Purse: 1,234", Txt.clean("§fPurse: §61,234 ⏣"));
 		assertEquals("Cold: -34❄", Txt.strip("§bCold: -34❄"));
 	}

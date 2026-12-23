@@ -1,6 +1,6 @@
 package dev.skymochi.config;
 
-/** Everything about how SkyMochi looks. Colours are ARGB. */
+/** Everything about how SkyMochi looks. Colors are ARGB. */
 public class Look {
 	public String preset = "Mochi";
 	public int accent = 0xFFFF8FB8;
@@ -44,7 +44,7 @@ public class Look {
 	public boolean hudBackgroundOn = true;
 	public String prefix = "SkyMochi";
 
-	/** Secondary text on the HUD, which follows the HUD text colour so light menu themes stay readable. */
+	/** Secondary text on the HUD, which follows the HUD text color so light menu themes stay readable. */
 	public int subtextOnHud() {
 		return 0xC0000000 | hudText & 0xFFFFFF;
 	}
