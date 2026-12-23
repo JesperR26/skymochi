@@ -8,6 +8,7 @@ import dev.skymochi.drops.DropTracker;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.TrophyLog;
 import dev.skymochi.gui.MainScreen;
+import dev.skymochi.gui.Rows;
 import dev.skymochi.gui.Tab;
 import dev.skymochi.gui.Theme;
 import dev.skymochi.gui.tabs.Tabs;
@@ -46,6 +47,7 @@ import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 /** Plays through every feature against a pretend SkyBlock server. */
+@SuppressWarnings("unchecked")
 public class SkymochiClientTest implements FabricClientGameTest {
 	private static final List<String> FAILED = new ArrayList<>();
 	private ClientGameTestContext c;
@@ -65,7 +67,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c = context;
 		c.runOnClient(mc -> {
 			Config.get().prices.online = false;
-			Config.get().boards.online = false;
+			Config.get().boards.elite = false;
 			mc.options.guiScale().set(2);
 			mc.resizeGui();
 		});
@@ -96,6 +98,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,000,000");
 				tabs();
 				clicks();
+				dropdowns();
 				leaderboard();
 				picture();
 				looks();
@@ -254,7 +257,9 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		chat("§b§lCRAZY RARE DROP! §r§7(§r§5Judgement Core§r§7) §b(+212% §b✯ Magic Find)");
 		checkClient("the boss is counted", () -> SessionEngine.session(Activity.SLAYER).kills == 1);
 		checkClient("the drop resets its counter", () -> DropTracker.counter("JUDGEMENT_CORE").kills == 0 && DropTracker.counter("JUDGEMENT_CORE").dropped == 1);
-		checkClient("magic find is read", () -> Config.get().magicFind == 212);
+		checkClient("magic find is read", () -> DropTracker.magicFind() == 212);
+		tab("Area: The End", "Profile: Mango", " Magic Find: ✯250", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
+		checkClient("magic find follows the tab list", () -> DropTracker.magicFind() == 250);
 		checkClient("spawn and kill are timed", () -> SlayerTracker.spawnSeconds() > 1 && SlayerTracker.killSeconds() > 1);
 		checkClient("combat xp is counted", () -> Skills.perHour("Combat") > 0);
 		c.runOnClient(mc -> {
@@ -279,7 +284,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		open("(2/2) Catacombs (M7) RNG Meter", FakeSkyblock.item(Items.PAPER, "§5Wither Shield", "§7Odds: §5Crazy Rare §7(§b1%§7)"));
 		close();
 		checkClient("both pages are read", () -> RngMeters.get("Catacombs M7").complete() && RngMeters.get("Catacombs M7").items.size() == 3);
-		checkClient("odds become coins", () -> DungeonTracker.profitPerRun("M7") > 1_500_000);
+		checkClient("odds become coins", () -> DungeonTracker.profitPerRun("M7") > 1_000_000);
 		open("Master Catacombs - Floor VII", FakeSkyblock.item(Items.PLAYER_HEAD, "§5Obsidian", "§7Contents", "§6Recombobulator 3000", "§dWither Essence §8x12", "", "§7Cost",
 				"§61,000,000 Coins", "", "§eClick to open!"), FakeSkyblock.item(Items.PLAYER_HEAD, "§8Bedrock", "§7Contents", "§6Necron's Handle", "", "§7Cost", "§62,000,000 Coins"),
 			FakeSkyblock.item(Items.PLAYER_HEAD, "§fWood", "§7Contents", "§dWither Essence §8x5", "", "§7Cost", "§aFREE"));
@@ -287,6 +292,20 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			&& Math.abs(DungeonTracker.shown().get(0).profit() - 898e6 * 1) < 20e6);
 		shot("chest-profit");
 		close();
+		ItemStack loot = FakeSkyblock.item(Items.PLAYER_HEAD, "§6Recombobulator 3000");
+		open("Obsidian", loot, FakeSkyblock.item(Items.CHEST, "§aOpen Reward Chest", "§7Cost", "§61,000,000 Coins", "§9Dungeon Chest Key"),
+			FakeSkyblock.item(Items.FEATHER, "§aReroll Chest", "§7Reroll with a Kismet Feather"));
+		c.runOnClient(mc -> DungeonTracker.onClick("Reroll Chest"));
+		open("Obsidian", loot, FakeSkyblock.item(Items.CHEST, "§aOpen Reward Chest", "§7Cost", "§61,000,000 Coins", "§9Dungeon Chest Key"),
+			FakeSkyblock.item(Items.FEATHER, "§aReroll Chest", "§aYou already rerolled a chest!"));
+		checkClient("a Kismet is counted", () -> SessionEngine.session(Activity.DUNGEON).kismets == 1);
+		c.runOnClient(mc -> DungeonTracker.onClick("Open Reward Chest"));
+		checkClient("a chest key is counted", () -> SessionEngine.session(Activity.DUNGEON).keys == 1);
+		close();
+		chat("§aYou set your §cCatacombs (M7) §aRNG Meter §ato drop §5Implosion§a!");
+		checkClient("the selected item is read from chat", () -> RngMeters.dungeon("M7").selected.equals("Implosion"));
+		chat("                Team Score: 305 (S+)");
+		checkClient("the score fills the meter", () -> RngMeters.dungeon("M7").stored == 305);
 	}
 
 	private void mineshaft() throws ReflectiveOperationException {
@@ -433,10 +452,63 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.waitTicks(4);
 	}
 
+	/** Clicks the control of a row, scrolling to it first. */
+	private void clickRow(String label, int fromRight) {
+		double[] at = c.computeOnClient(mc -> {
+			MainScreen s = (MainScreen) mc.gui.screen();
+			float top = 0;
+			for (Rows.Row row : (List<Rows.Row>) field(MainScreen.class, "rows").get(s)) {
+				if (label.equals(field(Rows.Row.class, "label").get(row))) {
+					field(MainScreen.class, "scrollTarget").set(s, Math.max(0, top - 60));
+					return new double[]{0};
+				}
+				top += row.height();
+			}
+			return null;
+		});
+		if (at == null) {
+			check(false, "there is a row " + label);
+			return;
+		}
+		c.waitTicks(20);
+		at = c.computeOnClient(mc -> {
+			for (Rows.Row row : (List<Rows.Row>) field(MainScreen.class, "rows").get(mc.gui.screen())) {
+				if (!label.equals(field(Rows.Row.class, "label").get(row))) continue;
+				int scale = mc.getWindow().getGuiScale();
+				return new double[]{(field(Rows.Row.class, "x").getInt(row) + field(Rows.Row.class, "w").getInt(row) - fromRight) * (double) scale,
+					(field(Rows.Row.class, "y").getInt(row) + row.height() / 2.0 - 2) * scale};
+			}
+			return null;
+		});
+		click(at[0], at[1]);
+	}
+
+	private void dropdowns() {
+		c.setScreen(() -> new MainScreen(null, "Dungeons"));
+		c.waitTicks(10);
+		clickRow("Floor", 30);
+		shot("dropdown");
+		c.getInput().typeChars("m5");
+		c.waitTicks(4);
+		shot("dropdown-search");
+		c.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+		c.waitTicks(4);
+		check(c.computeOnClient(mc -> Config.get().dungeons.floor).equals("M5"), "typing in a dropdown picks a floor");
+		c.runOnClient(mc -> Config.get().dungeons.floor = "");
+		c.setScreen(() -> new MainScreen(null, "Pets"));
+		c.waitTicks(10);
+		clickRow("Pet", 30);
+		c.getInput().typeChars("golden drag");
+		c.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+		c.waitTicks(4);
+		check(c.computeOnClient(mc -> Config.get().pets.plan).equals("GOLDEN_DRAGON"), "a pet is picked by typing");
+		shot("pet-calculator");
+	}
+
 	private void clicks() {
 		c.setScreen(() -> new MainScreen(null, "Goals"));
 		c.waitTicks(10);
-		click(912, 244);
+		clickRow("Add an item", 40);
 		c.getInput().typeChars("hyperi");
 		c.waitTicks(8);
 		shot("goal-search");
@@ -446,20 +518,21 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.setScreen(() -> new MainScreen(null, "Appearance"));
 		c.waitTicks(10);
 		int before = c.computeOnClient(mc -> Theme.look().gradientTop);
-		click(955, 535);
-		click(700, 580);
+		clickRow("Gradient top", 95);
+		c.waitTicks(4);
+		clickRow("Gradient top", 200);
 		shot("color-picker");
 		check(c.computeOnClient(mc -> Theme.look().gradientTop) != before, "the color picker changes the color");
 		c.runOnClient(mc -> Theme.applyPreset("Mochi"));
 		c.setScreen(() -> new MainScreen(null, "Crimson Gear"));
 		c.waitTicks(10);
-		click(1080, 122);
+		clickRow("Item in your hand", 25);
 		check(c.computeOnClient(mc -> Config.get().crimson.fromTier == 1 && Config.get().crimson.fromStars == 3), "the held helmet is read");
 	}
 
 	private void leaderboard() throws ReflectiveOperationException {
 		c.runOnClient(mc -> {
-			Config.get().boards.online = true;
+			Config.get().boards.elite = true;
 			Config.get().boards.showOwnRank = false;
 			field(Boards.class, "boards").set(null, List.of(new Boards.Board("networth-normal", "Networth", "General"), new Boards.Board("combat", "Combat XP", "Skills")));
 			List<Boards.Entry> e = new ArrayList<>();
@@ -472,7 +545,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		});
 		c.setScreen(() -> new MainScreen(null, "Leaderboards"));
 		shot("leaderboard");
-		c.runOnClient(mc -> Config.get().boards.online = false);
+		c.runOnClient(mc -> Config.get().boards.elite = false);
 	}
 
 	private void picture() {

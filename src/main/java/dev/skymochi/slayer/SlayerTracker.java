@@ -1,7 +1,6 @@
 package dev.skymochi.slayer;
 
 import dev.skymochi.config.Config;
-import dev.skymochi.core.ItemNames;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.core.Txt;
@@ -23,13 +22,21 @@ public final class SlayerTracker {
 	/** A break longer than this is not part of the kill cycle. */
 	private static final long BREAK_MS = 10 * 60_000;
 
-	private static class Bests {
-		Map<String, Double> kill = new HashMap<>();
+	/** Recent bosses the speed is averaged over. */
+	private static final int KEEP = 20;
+
+	/** Timings per boss, kept between restarts so the profit per hour is there right away. */
+	private static class Speed {
+		Averages spawn = new Averages();
+		Averages kill = new Averages();
+		Averages cycle = new Averages();
 	}
 
-	private static final Averages SPAWN = new Averages();
-	private static final Averages KILL = new Averages();
-	private static final Averages CYCLE = new Averages();
+	private static class Bests {
+		Map<String, Double> kill = new HashMap<>();
+		Map<String, Speed> speed = new HashMap<>();
+	}
+
 	private static Bests bests = new Bests();
 	private static String timingFor = "";
 	private static long questStart;
@@ -41,7 +48,23 @@ public final class SlayerTracker {
 
 	public static void load() {
 		Bests b = Config.readData("personal_bests.json", Bests.class);
-		if (b != null && b.kill != null) bests = b;
+		if (b == null || b.kill == null) return;
+		if (b.speed == null) b.speed = new HashMap<>();
+		b.speed.values().removeIf(s -> s == null || s.spawn == null || s.kill == null || s.cycle == null);
+		bests = b;
+	}
+
+	private static void save() {
+		Config.write(Config.dir().resolve("personal_bests.json"), bests);
+	}
+
+	private static Speed speed(String boss) {
+		return bests.speed.computeIfAbsent(boss, k -> new Speed());
+	}
+
+	private static String now() {
+		SlayerData.Boss b = DropTracker.currentBoss();
+		return b == null ? "" : b.label();
 	}
 
 	public static Map<String, Double> bests() {
@@ -53,9 +76,6 @@ public final class SlayerTracker {
 		String label = boss == null ? "" : boss.label();
 		if (!label.equals(timingFor)) {
 			timingFor = label;
-			SPAWN.clear();
-			KILL.clear();
-			CYCLE.clear();
 			lastComplete = 0;
 		}
 		if (questStart > 0 && bossSpawn == 0 && Sky.sidebarContains("Slay the boss!")) spawned(System.currentTimeMillis());
@@ -63,7 +83,7 @@ public final class SlayerTracker {
 
 	static void spawned(long now) {
 		bossSpawn = now;
-		if (now - questStart < BREAK_MS) SPAWN.add((now - questStart) / 1000.0, Config.get().slayer.averageOver);
+		if (now - questStart < BREAK_MS) speed(now()).spawn.add((now - questStart) / 1000.0, KEEP);
 		SessionEngine.touch();
 	}
 
@@ -97,16 +117,16 @@ public final class SlayerTracker {
 
 	private static void completed(long now) {
 		SlayerData.Boss b = DropTracker.currentBoss();
-		int keep = Config.get().slayer.averageOver;
+		Speed speed = speed(now());
 		if (bossSpawn > 0 && now - bossSpawn < BREAK_MS) {
 			double s = (now - bossSpawn) / 1000.0;
-			KILL.add(s, keep);
+			speed.kill.add(s, KEEP);
 			if (b != null && s > 0.5 && s < bests.kill.getOrDefault(b.label(), Double.MAX_VALUE)) {
 				bests.kill.put(b.label(), s);
-				Config.write(Config.dir().resolve("personal_bests.json"), bests);
 			}
 		}
-		if (lastComplete > 0 && now - lastComplete < BREAK_MS) CYCLE.add((now - lastComplete) / 1000.0, keep);
+		if (lastComplete > 0 && now - lastComplete < BREAK_MS) speed.cycle.add((now - lastComplete) / 1000.0, KEEP);
+		save();
 		lastComplete = now;
 		questStart = 0;
 		bossSpawn = 0;
@@ -114,56 +134,59 @@ public final class SlayerTracker {
 		SessionEngine.addKills(Activity.SLAYER, 1);
 		if (b == null) return;
 		Session s = SessionEngine.session(Activity.SLAYER);
-		s.averageLuck += rareValue(b);
-		for (SlayerData.Drop d : b.drops()) s.luckItems.add(d.id());
-		RngMeters.Meter meter = RngMeters.get(b.boss());
-		if (meter != null) meter.items.values().forEach(i -> s.luckItems.add(i.id));
+		RngMeters.Meter meter = RngMeters.slayer(b);
+		s.averageLuck += RngMeters.value(meter, Prices::sell, magicFind());
+		meter.items.values().forEach(i -> s.luckItems.add(i.id));
 	}
 
 	/** Seconds from one boss to the next. */
-	public static double cycle() {
-		if (CYCLE.size() > 0) return CYCLE.mean();
-		double sum = SPAWN.mean() + KILL.mean();
-		return KILL.size() > 0 ? sum : 0;
+	public static double cycle(String boss) {
+		Speed s = speed(boss);
+		if (s.cycle.size() > 0) return s.cycle.mean();
+		return s.kill.size() > 0 ? s.spawn.mean() + s.kill.mean() : 0;
 	}
 
-	public static double bossesPerHour() {
-		double c = cycle();
+	public static double bossesPerHour(String boss) {
+		double c = cycle(boss);
 		return c <= 0 ? 0 : 3600 / c;
 	}
 
+	public static double bossesPerHour() {
+		return bossesPerHour(now());
+	}
+
+	public static double spawnSeconds(String boss) {
+		return speed(boss).spawn.mean();
+	}
+
 	public static double spawnSeconds() {
-		return SPAWN.mean();
+		return spawnSeconds(now());
+	}
+
+	public static double killSeconds(String boss) {
+		return speed(boss).kill.mean();
 	}
 
 	public static double killSeconds() {
-		return KILL.mean();
+		return killSeconds(now());
 	}
 
 	public static double currentFight() {
 		return bossSpawn > 0 ? (System.currentTimeMillis() - bossSpawn) / 1000.0 : 0;
 	}
 
-	/** Average coins of rare drops per boss. Uses the scanned RNG meter when there is one, else the built-in chances. */
-	public static double rareValue(SlayerData.Boss b) {
-		double mult = Config.get().slayer.countMagicFind ? DropTracker.magicFindMultiplier() : 1;
-		RngMeters.Meter m = RngMeters.get(b.boss());
-		double sum = 0;
-		java.util.Set<String> counted = new java.util.HashSet<>();
-		if (m != null) {
-			sum = RngMeters.value(m, Prices::sell, mult);
-			m.items.values().forEach(i -> counted.add(i.id));
-		}
-		for (SlayerData.Drop d : b.drops()) {
-			if (!counted.contains(d.id())) sum += Math.min(1, d.chance() * mult) * Prices.sell(priced(d));
-		}
-		return sum;
+	/** Slayer XP one boss puts on the meter. */
+	public static double meterXp(SlayerData.Boss b) {
+		return Math.max(1, SlayerData.xp(b.boss(), b.tier()));
 	}
 
-	/** Some drops are listed without the level that prices need. */
-	static String priced(SlayerData.Drop d) {
-		if (Prices.get(d.id()) > 0) return d.id();
-		return ItemNames.id(d.name());
+	public static double magicFind() {
+		return Config.get().slayer.countMagicFind ? DropTracker.magicFindMultiplier() : 1;
+	}
+
+	/** Average coins of rare drops per boss with {@code meterItem} selected on the RNG meter. */
+	public static double rareValue(SlayerData.Boss b, String meterItem) {
+		return RngMeters.average(RngMeters.slayer(b), meterItem, Prices::sell, magicFind(), meterXp(b));
 	}
 
 	/** Coins of ordinary loot per boss, measured from this session. */
@@ -178,14 +201,10 @@ public final class SlayerTracker {
 	}
 
 	public static double profitPerBoss(SlayerData.Boss b) {
-		return rareValue(b) + commonValue() - SlayerData.cost(b.boss(), b.tier());
+		return profitPerBoss(b, RngMeters.slayer(b).selected);
 	}
 
-	/** Test hook: forget timings. */
-	public static void resetTimers() {
-		SPAWN.clear();
-		KILL.clear();
-		CYCLE.clear();
-		lastComplete = questStart = bossSpawn = 0;
+	public static double profitPerBoss(SlayerData.Boss b, String meterItem) {
+		return rareValue(b, meterItem) + commonValue() - SlayerData.cost(b.boss(), b.tier());
 	}
 }

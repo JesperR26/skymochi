@@ -44,4 +44,25 @@ class TrophyTest {
 		assertEquals("Steaming-Hot Flounder", TrophyLog.canonical("Steaming-Hot Flounder"));
 		assertEquals("Lavahorse", TrophyLog.canonical("Lava Horse"));
 	}
+
+	@Test
+	void importsFromSkyHanni() {
+		var json = new com.google.gson.Gson().fromJson("""
+			{"storage":{"players":{"abc-1":{"profiles":{"mango":{"crimsonIsle":{"trophyFishes":{
+			"steaminghotflounder":{"BRONZE":4,"GOLD":1},"obfuscatedfish1":{"SILVER":2},"unknownthing":{"BRONZE":1}}}}}}}}}""", com.google.gson.JsonObject.class);
+		var counts = TrophyLog.readSkyHanni(json, "abc-1", "Mango");
+		assertEquals(Set.of("Steaming-Hot Flounder", "Obfuscated 1"), counts.keySet());
+		assertEquals(4, counts.get("Steaming-Hot Flounder")[0]);
+		assertEquals(1, counts.get("Steaming-Hot Flounder")[2]);
+		assertTrue(TrophyLog.readSkyHanni(json, "abc-1", "Kiwi").isEmpty());
+	}
+
+	@Test
+	void everyPlaceHasAWaypoint() {
+		for (List<Trophy.Fish> all : List.of(Trophy.FISH, Trophy.FROGS)) {
+			for (Trophy.Fish f : all) {
+				for (String place : f.places()) assertTrue(place.equals(Trophy.ANY) || TrophySpots.known(place), place);
+			}
+		}
+	}
 }

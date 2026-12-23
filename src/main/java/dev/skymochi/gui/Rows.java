@@ -13,6 +13,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
 import java.util.function.IntSupplier;
+import java.util.function.IntUnaryOperator;
 import java.util.function.Supplier;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.input.CharacterEvent;
@@ -335,25 +336,37 @@ public final class Rows {
 		}
 	}
 
-	public static class Cycle extends Row {
+	/** One choice out of a list. A click opens the list, with a search box when it is long. */
+	public static class Dropdown extends Row {
 		private final Supplier<List<String>> options;
 		private final IntSupplier get;
 		private final IntConsumer set;
+		private IntUnaryOperator color;
 
-		public Cycle(String label, String desc, Supplier<List<String>> options, IntSupplier get, IntConsumer set) {
+		public Dropdown(String label, String desc, Supplier<List<String>> options, IntSupplier get, IntConsumer set) {
 			super(label, fixed(desc));
 			this.options = options;
 			this.get = get;
 			this.set = set;
 		}
 
+		/** Gives every option its own text colour. */
+		public Dropdown colors(IntUnaryOperator color) {
+			this.color = color;
+			return this;
+		}
+
+		private int index(List<String> o) {
+			return Math.clamp(get.getAsInt(), 0, Math.max(0, o.size() - 1));
+		}
+
 		private String current() {
 			List<String> o = options.get();
-			return o.isEmpty() ? "-" : o.get(Math.clamp(get.getAsInt(), 0, o.size() - 1));
+			return o.isEmpty() ? "-" : o.get(index(o));
 		}
 
 		private int boxWidth() {
-			return Math.min(w / 2, Math.max(70, Theme.width(current()) + 30));
+			return Math.min(w / 2, Math.max(90, Theme.width(current()) + 26));
 		}
 
 		@Override
@@ -366,19 +379,18 @@ public final class Rows {
 			int bw = boxWidth();
 			int bx = x + w - bw - 9;
 			int by = midY() - 7;
-			Theme.panel(g, bx, by, bw, 14, look().control);
-			Theme.text(g, "‹", bx + 5, by + 3, look().subtext);
-			Theme.text(g, "›", bx + bw - 9, by + 3, look().subtext);
-			Theme.centered(g, Theme.cut(current(), bw - 26), bx + bw / 2, by + 3, look().text);
+			List<String> o = options.get();
+			Theme.panel(g, bx, by, bw, 14, Theme.lerpColor(look().control, look().accent, hover * 0.25F));
+			Theme.text(g, Theme.cut(current(), bw - 22), bx + 6, by + 3, color == null || o.isEmpty() ? look().text : color.applyAsInt(index(o)));
+			for (int i = 0; i < 3; i++) g.fill(bx + bw - 13 + i, by + 5 + i, bx + bw - 6 - i, by + 6 + i, look().subtext);
 		}
 
 		@Override
 		public boolean click(double mx, double my, int button) {
-			int n = options.get().size();
-			if (n == 0) return true;
-			int bx = x + w - boxWidth() - 9;
-			boolean back = button == 1 || mx >= bx && mx < bx + 14;
-			set.accept(Math.floorMod(get.getAsInt() + (back ? -1 : 1), n));
+			List<String> o = options.get();
+			if (o.isEmpty()) return true;
+			int bw = boxWidth();
+			MainScreen.popup(x + w - bw - 9, midY() - 7, bw, 14, o, index(o), color, set);
 			return true;
 		}
 	}
@@ -424,6 +436,52 @@ public final class Rows {
 		}
 	}
 
+	public record Action(String text, Runnable run) {
+	}
+
+	/** Several small buttons next to each other. */
+	public static class Buttons extends Row {
+		private final List<Action> actions;
+
+		public Buttons(String label, Supplier<String> desc, List<Action> actions) {
+			super(label, desc);
+			this.actions = actions;
+		}
+
+		@Override
+		protected int controlWidth() {
+			int sum = 0;
+			for (Action a : actions) sum += Theme.width(a.text) + 18;
+			return sum;
+		}
+
+		@Override
+		protected void drawControl(GuiGraphicsExtractor g, int mx, int my, float dt) {
+			int bx = x + w - 5 - controlWidth();
+			for (Action a : actions) {
+				int bw = Theme.width(a.text) + 14;
+				boolean over = mx >= bx && mx < bx + bw && my >= midY() - 8 && my < midY() + 8;
+				Theme.panel(g, bx, midY() - 8, bw, 16, over ? look().accent : look().control);
+				Theme.centered(g, a.text, bx + bw / 2, midY() - 4, over ? Theme.on(look().accent) : look().text);
+				bx += bw + 4;
+			}
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int bx = x + w - 5 - controlWidth();
+			for (Action a : actions) {
+				int bw = Theme.width(a.text) + 14;
+				if (mx >= bx && mx < bx + bw) {
+					a.run.run();
+					return true;
+				}
+				bx += bw + 4;
+			}
+			return false;
+		}
+	}
+
 	/** A box you can type in. Number and text fields share it. */
 	public abstract static class Field extends Row {
 		protected String buffer = "";
@@ -446,6 +504,10 @@ public final class Rows {
 
 		protected String suffix() {
 			return "";
+		}
+
+		/** Enter was pressed. */
+		protected void entered() {
 		}
 
 		private int bw() {
@@ -506,7 +568,11 @@ public final class Rows {
 						commit(buffer);
 					}
 				}
-				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER, GLFW.GLFW_KEY_ESCAPE, GLFW.GLFW_KEY_TAB -> focused = false;
+				case GLFW.GLFW_KEY_ENTER, GLFW.GLFW_KEY_KP_ENTER -> {
+					focused = false;
+					entered();
+				}
+				case GLFW.GLFW_KEY_ESCAPE, GLFW.GLFW_KEY_TAB -> focused = false;
 				default -> {
 					if (e.key() == GLFW.GLFW_KEY_V && (e.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0) {
 						type(net.minecraft.client.Minecraft.getInstance().keyboardHandler.getClipboard());
@@ -571,11 +637,22 @@ public final class Rows {
 	public static class Text extends Field {
 		private final Supplier<String> get;
 		private final Consumer<String> set;
+		private Runnable onEnter;
 
 		public Text(String label, String desc, String placeholder, int width, Supplier<String> get, Consumer<String> set) {
 			super(label, desc, width, placeholder);
 			this.get = get;
 			this.set = set;
+		}
+
+		public Text onEnter(Runnable r) {
+			onEnter = r;
+			return this;
+		}
+
+		@Override
+		protected void entered() {
+			if (onEnter != null) onEnter.run();
 		}
 
 		@Override

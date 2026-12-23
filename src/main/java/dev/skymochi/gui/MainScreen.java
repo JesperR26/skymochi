@@ -6,7 +6,12 @@ import dev.skymochi.config.Look;
 import dev.skymochi.gui.tabs.Tabs;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.function.IntConsumer;
+import java.util.function.IntUnaryOperator;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.CharacterEvent;
@@ -19,12 +24,14 @@ import net.minecraft.world.item.ItemStack;
 
 public class MainScreen extends Screen {
 	private static final int SIDEBAR = 122;
-	private static final int TAB_H = 19;
+	private static final int GROUP_H = 20;
+	private static final int TAB_H = 15;
 	private static final int HEAD = 38;
 	private static int lastTab;
 
 	private final Screen parent;
-	private final List<Tab> tabs = Tabs.all();
+	private final List<Tabs.Group> groups = Tabs.groups();
+	private final List<Tab> tabs = Tabs.all(groups);
 	private final List<Rows.Row> rows = new ArrayList<>();
 	private int tab;
 	private Rows.Row active;
@@ -33,6 +40,9 @@ public class MainScreen extends Screen {
 	private float tabScroll;
 	private float tabScrollTarget;
 	private float tabBar = -1;
+	private Popup popup;
+	/** The page last open in each group, so going back to a group returns there. */
+	private static final Map<String, Integer> REMEMBERED = new HashMap<>();
 	private float openAnim;
 	private long lastFrame = System.nanoTime();
 	private boolean rebuild;
@@ -42,7 +52,7 @@ public class MainScreen extends Screen {
 	private int ph;
 
 	public MainScreen(Screen parent) {
-		super(Component.literal("Skymochi"));
+		super(Component.literal("SkyMochi"));
 		this.parent = parent;
 		this.tab = Math.clamp(lastTab, 0, tabs.size() - 1);
 	}
@@ -67,13 +77,14 @@ public class MainScreen extends Screen {
 		layout();
 		tabs.get(tab).opened();
 		buildTab();
-		int barTop = tab * TAB_H;
+		int barTop = entryY(tab);
 		if (barTop + TAB_H > tabsH()) tabScroll = tabScrollTarget = barTop + TAB_H - tabsH();
 	}
 
 	public void selectTab(int t) {
 		if (t == tab || t < 0 || t >= tabs.size()) return;
 		tab = lastTab = t;
+		REMEMBERED.put(group(t).name(), t);
 		scroll = scrollTarget = 0;
 		tabs.get(tab).opened();
 		buildTab();
@@ -151,8 +162,13 @@ public class MainScreen extends Screen {
 		int dw = Theme.width(done) + 16;
 		int dx = px + pw - dw - 10;
 		int dy = y0 + 10;
+		int realX = mouseX;
+		int realY = mouseY;
+		if (popup != null) mouseX = mouseY = -1000;
 		boolean overDone = mouseX >= dx && mouseX < dx + dw && mouseY >= dy && mouseY < dy + 16;
-		Theme.text(g, t.name, cx, y0 + 10, l.text);
+		String path = group(tab).name() + "  ›  ";
+		Theme.text(g, path, cx, y0 + 10, l.muted);
+		Theme.text(g, t.name, cx + Theme.width(path), y0 + 10, l.text);
 		Theme.text(g, Theme.cut(t.subtitle, dx - cx - 8), cx, y0 + 22, l.subtext);
 		Theme.panel(g, dx, dy, dw, 16, overDone ? l.accent : l.control);
 		Theme.centered(g, done, dx + dw / 2, dy + 4, overDone ? Theme.on(l.accent) : l.text);
@@ -175,6 +191,15 @@ public class MainScreen extends Screen {
 			g.fill(cx + cw - 2, top, cx + cw, bottom, Theme.withAlpha(l.line, 160));
 			g.fill(cx + cw - 2, thumbY, cx + cw, thumbY + thumbH, l.accent);
 		}
+		if (popup != null) {
+			g.nextStratum();
+			popup.draw(g, realX, realY, dt);
+		}
+	}
+
+	/** Opens a list next to the control at the given box. */
+	static void popup(int x, int y, int w, int h, List<String> options, int selected, IntUnaryOperator color, IntConsumer pick) {
+		if (Minecraft.getInstance().gui.screen() instanceof MainScreen s) s.popup = new Popup(x, y, w, h, options, selected, color, pick, s.width, s.height);
 	}
 
 	private void drawBackground(GuiGraphicsExtractor g, Look l, int y0) {
@@ -202,50 +227,94 @@ public class MainScreen extends Screen {
 
 	private void drawSidebar(GuiGraphicsExtractor g, Look l, int y0, int mouseX, int mouseY, float dt) {
 		Theme.text(g, "Sky", px + 12, y0 + 11, l.text);
-		Theme.text(g, "mochi", px + 12 + Theme.width("Sky"), y0 + 11, l.accent);
+		Theme.text(g, "Mochi", px + 12 + Theme.width("Sky"), y0 + 11, l.accent);
 		g.fill(px + 12, y0 + 23, px + 40, y0 + 24, l.accent2);
 
-		int maxTabScroll = Math.max(0, tabs.size() * TAB_H - tabsH());
+		int all = groups.size() * GROUP_H + group(tab).tabs().size() * TAB_H + 4;
+		int maxTabScroll = Math.max(0, all - tabsH());
 		tabScrollTarget = Math.clamp(tabScrollTarget, 0.0F, maxTabScroll);
 		tabScroll = Theme.approach(tabScroll, tabScrollTarget, 16, dt);
-		if (tabBar < 0) tabBar = tab;
-		tabBar = Theme.approach(tabBar, tab, 18, dt);
+		if (tabBar < 0) tabBar = entryY(tab);
+		tabBar = Theme.approach(tabBar, entryY(tab), 18, dt);
 
 		int top = tabsY() + y0 - py;
 		int base = top - Math.round(tabScroll);
 		g.enableScissor(px, top, px + SIDEBAR, top + tabsH());
-		int barY = base + Math.round(tabBar * TAB_H);
-		Theme.panel(g, px + 6, barY, SIDEBAR - 12, TAB_H - 1, l.cardHover);
-		g.fill(px + 6, barY + 4, px + 8, barY + TAB_H - 5, l.accent);
-		for (int i = 0; i < tabs.size(); i++) {
-			int ty = base + i * TAB_H;
-			if (ty + TAB_H < top || ty > top + tabsH()) continue;
-			boolean over = overTab(i, mouseX, mouseY - (y0 - py));
-			Item icon = tabs.get(i).icon;
-			// Items have no models or names until a world is joined, so the title screen gets a plain marker.
-			if (BuiltInRegistries.ITEM.wrapAsHolder(icon).areComponentsBound()) {
-				g.pose().pushMatrix();
-				g.pose().translate(px + 12, ty + 3);
-				g.pose().scale(0.75F, 0.75F);
-				g.item(new ItemStack(icon), 0, 0);
-				g.pose().popMatrix();
-			} else {
-				Theme.panel(g, px + 15, ty + 6, 6, 6, i == tab ? l.accent : l.muted);
+		int barY = base + Math.round(tabBar);
+		Theme.panel(g, px + 20, barY, SIDEBAR - 26, TAB_H - 1, l.cardHover);
+		g.fill(px + 20, barY + 3, px + 22, barY + TAB_H - 4, l.accent);
+		int over = entryAt(mouseX, mouseY - (y0 - py));
+		int yy = base;
+		for (int i = 0; i < groups.size(); i++) {
+			Tabs.Group group = groups.get(i);
+			boolean open = group == group(tab);
+			boolean lit = open || over == -2 - i;
+			icon(g, group.icon(), yy, open ? l.accent : l.muted);
+			Theme.text(g, group.name(), px + 29, yy + 6, lit ? l.text : l.subtext);
+			yy += GROUP_H;
+			if (!open) continue;
+			for (Tab t : group.tabs()) {
+				int n = tabs.indexOf(t);
+				Theme.text(g, Theme.cut(t.name, SIDEBAR - 40), px + 29, yy + 3, n == tab ? l.accent : over == n ? l.text : l.subtext);
+				yy += TAB_H;
 			}
-			Theme.text(g, Theme.cut(tabs.get(i).name, SIDEBAR - 40), px + 29, ty + 5, i == tab || over ? l.text : l.subtext);
+			yy += 4;
 		}
 		g.disableScissor();
 		if (maxTabScroll > 0) {
-			int thumb = Math.max(16, tabsH() * tabsH() / (tabs.size() * TAB_H));
+			int thumb = Math.max(16, tabsH() * tabsH() / all);
 			int thumbY = top + Math.round((tabsH() - thumb) * (tabScroll / maxTabScroll));
 			g.fill(px + SIDEBAR - 3, thumbY, px + SIDEBAR - 2, thumbY + thumb, l.muted);
 		}
 		Theme.text(g, "v" + Skymochi.version(), px + 12, y0 + ph - 13, l.muted);
 	}
 
-	private boolean overTab(int i, double mx, double my) {
-		int ty = tabsY() - Math.round(tabScroll) + i * TAB_H;
-		return mx >= px + 6 && mx < px + SIDEBAR - 6 && my >= ty && my < ty + TAB_H && my >= tabsY() && my < tabsY() + tabsH();
+	private void icon(GuiGraphicsExtractor g, Item icon, int y, int fallback) {
+		// Items have no models or names until a world is joined, so the title screen gets a plain marker.
+		if (BuiltInRegistries.ITEM.wrapAsHolder(icon).areComponentsBound()) {
+			g.pose().pushMatrix();
+			g.pose().translate(px + 12, y + 4);
+			g.pose().scale(0.75F, 0.75F);
+			g.item(new ItemStack(icon), 0, 0);
+			g.pose().popMatrix();
+		} else {
+			Theme.panel(g, px + 15, y + 7, 6, 6, fallback);
+		}
+	}
+
+	private Tabs.Group group(int t) {
+		for (Tabs.Group g : groups) {
+			if (g.tabs().contains(tabs.get(t))) return g;
+		}
+		return groups.getFirst();
+	}
+
+	/** Where page {@code t} sits in the sidebar when its group is open. */
+	private int entryY(int t) {
+		int y = 0;
+		for (Tabs.Group g : groups) {
+			y += GROUP_H;
+			int i = g.tabs().indexOf(tabs.get(t));
+			if (i >= 0) return y + i * TAB_H;
+		}
+		return 0;
+	}
+
+	/** The page under the mouse, -2 minus the index for a group, or -1 for nothing. */
+	private int entryAt(double mx, double my) {
+		if (mx < px + 6 || mx >= px + SIDEBAR - 6 || my < tabsY() || my >= tabsY() + tabsH()) return -1;
+		int y = tabsY() - Math.round(tabScroll);
+		for (int i = 0; i < groups.size(); i++) {
+			if (my >= y && my < y + GROUP_H) return -2 - i;
+			y += GROUP_H;
+			if (groups.get(i) != group(tab)) continue;
+			for (Tab t : groups.get(i).tabs()) {
+				if (my >= y && my < y + TAB_H) return tabs.indexOf(t);
+				y += TAB_H;
+			}
+			y += 4;
+		}
+		return -1;
 	}
 
 	private void clearFocus(Rows.Row except) {
@@ -259,6 +328,11 @@ public class MainScreen extends Screen {
 		double mx = event.x();
 		double my = event.y();
 		int button = event.button();
+		if (popup != null) {
+			Popup p = popup;
+			if (p.click(mx, my) && popup == p) popup = null;
+			return true;
+		}
 		for (Rows.Row r : rows) {
 			if (r instanceof Rows.KeyBind k && k.listening) {
 				k.click(mx, my, button);
@@ -271,12 +345,16 @@ public class MainScreen extends Screen {
 			onClose();
 			return true;
 		}
-		for (int i = 0; i < tabs.size(); i++) {
-			if (overTab(i, mx, my)) {
-				clearFocus(null);
-				selectTab(i);
-				return true;
+		int entry = entryAt(mx, my);
+		if (entry != -1) {
+			clearFocus(null);
+			if (entry >= 0) {
+				selectTab(entry);
+			} else if (groups.get(-2 - entry) != group(tab)) {
+				Tabs.Group g = groups.get(-2 - entry);
+				selectTab(REMEMBERED.getOrDefault(g.name(), tabs.indexOf(g.tabs().getFirst())));
 			}
+			return true;
 		}
 		int top = py + HEAD;
 		if (my >= top && my < top + contentH()) {
@@ -295,6 +373,10 @@ public class MainScreen extends Screen {
 
 	@Override
 	public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
+		if (popup != null) {
+			popup.drag(event.y());
+			return true;
+		}
 		if (active == null) return super.mouseDragged(event, dx, dy);
 		active.drag(event.x(), event.y());
 		return true;
@@ -302,6 +384,7 @@ public class MainScreen extends Screen {
 
 	@Override
 	public boolean mouseReleased(MouseButtonEvent event) {
+		if (popup != null) popup.release();
 		if (active != null) {
 			active.release();
 			active = null;
@@ -312,7 +395,9 @@ public class MainScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double mx, double my, double scrollX, double scrollY) {
-		if (mx < px + SIDEBAR) {
+		if (popup != null) {
+			popup.scrolled(scrollY);
+		} else if (mx < px + SIDEBAR) {
 			tabScrollTarget -= (float) scrollY * TAB_H;
 		} else {
 			scrollTarget -= (float) scrollY * 24;
@@ -322,6 +407,10 @@ public class MainScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyEvent event) {
+		if (popup != null) {
+			if (popup.key(event)) popup = null;
+			return true;
+		}
 		for (Rows.Row r : new ArrayList<>(rows)) {
 			if (r.key(event)) return true;
 		}
@@ -330,6 +419,10 @@ public class MainScreen extends Screen {
 
 	@Override
 	public boolean charTyped(CharacterEvent event) {
+		if (popup != null) {
+			popup.chr(event);
+			return true;
+		}
 		for (Rows.Row r : new ArrayList<>(rows)) {
 			if (r.chr(event)) return true;
 		}
@@ -340,10 +433,7 @@ public class MainScreen extends Screen {
 	@Override
 	public void onFilesDrop(List<Path> files) {
 		for (Path f : files) {
-			String name = Backgrounds.add(f);
-			if (name != null) {
-				Theme.look().image = name;
-				Theme.look().background = 2;
+			if (Backgrounds.use(f)) {
 				refresh();
 				return;
 			}

@@ -1,19 +1,28 @@
 package dev.skymochi.fishing;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import dev.skymochi.Skymochi;
 import dev.skymochi.config.Config;
 import dev.skymochi.core.Menus;
 import dev.skymochi.core.Sky;
 import dev.skymochi.core.Txt;
 import dev.skymochi.session.Activity;
 import dev.skymochi.session.SessionEngine;
+import java.io.Reader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 
 /** Remembers every trophy fish and frog per tier. */
@@ -26,11 +35,17 @@ public final class TrophyLog {
 
 	private static class Data {
 		Map<String, int[]> counts = new LinkedHashMap<>();
+		/** Bobber position of the last catch, per fish. */
+		Map<String, double[]> caughtAt = new LinkedHashMap<>();
+		/** Spots saved by hand, per place. */
+		Map<String, double[]> spots = new LinkedHashMap<>();
 	}
 
 	private static Data data = new Data();
 	private static long fishingSince;
 	private static long lastHook;
+	private static double[] bobber;
+	private static String importedFor = "";
 
 	private TrophyLog() {
 	}
@@ -39,6 +54,10 @@ public final class TrophyLog {
 		Data d = Config.readData("trophies.json", Data.class);
 		if (d == null || d.counts == null) return;
 		d.counts.values().removeIf(c -> c == null || c.length != 4);
+		if (d.caughtAt == null) d.caughtAt = new LinkedHashMap<>();
+		if (d.spots == null) d.spots = new LinkedHashMap<>();
+		d.caughtAt.values().removeIf(p -> p == null || p.length != 3);
+		d.spots.values().removeIf(p -> p == null || p.length != 3);
 		data = d;
 	}
 
@@ -97,6 +116,7 @@ public final class TrophyLog {
 		String name = canonical(m.group(2));
 		int tier = TIERS.indexOf(m.group(3));
 		data.counts.computeIfAbsent(name, k -> new int[4])[tier]++;
+		if (bobber != null) data.caughtAt.put(name, bobber);
 		save();
 		SessionEngine.noteFishing();
 		SessionEngine.addKills(Activity.FISHING, 1);
@@ -117,7 +137,7 @@ public final class TrophyLog {
 				Matcher m = TIER_LINE.matcher(l);
 				if (!m.matches()) continue;
 				any = true;
-				if (m.group(2) != null) c[TIERS.indexOf(m.group(1).toUpperCase(java.util.Locale.ROOT))] = (int) Txt.num(m.group(2));
+				if (m.group(2) != null) c[TIERS.indexOf(m.group(1).toUpperCase(Locale.ROOT))] = (int) Txt.num(m.group(2));
 			}
 			if (any) {
 				data.counts.put(name, c);
@@ -127,12 +147,91 @@ public final class TrophyLog {
 		if (changed) save();
 	}
 
+	public static double[] caughtAt(String fish) {
+		return data.caughtAt.get(fish);
+	}
+
+	public static double[] savedSpot(String place) {
+		return data.spots.get(place);
+	}
+
+	/** Saves or, with null, forgets your own spot for a place. */
+	public static void saveSpot(String place, double[] at) {
+		if (at == null) {
+			data.spots.remove(place);
+		} else {
+			data.spots.put(place, at);
+		}
+		save();
+	}
+
+	public static boolean empty() {
+		return data.counts.isEmpty();
+	}
+
+	/** SkyHanni counts trophies too, so anyone who uses it gets their old catches without opening a menu. */
+	private static void importOnce(Minecraft mc) {
+		String profile = Sky.profileName();
+		if (profile.isEmpty() || profile.equals(importedFor)) return;
+		importedFor = profile;
+		Path file = FabricLoader.getInstance().getConfigDir().resolve("skyhanni").resolve("config.json");
+		if (!Files.exists(file)) return;
+		String uuid = mc.getUser().getProfileId().toString();
+		CompletableFuture.supplyAsync(() -> {
+			try (Reader r = Files.newBufferedReader(file)) {
+				return readSkyHanni(Config.GSON.fromJson(r, JsonObject.class), uuid, profile);
+			} catch (Exception e) {
+				Skymochi.LOGGER.info("No trophies to import from SkyHanni: {}", e.toString());
+				return Map.<String, int[]>of();
+			}
+		}).thenAcceptAsync(TrophyLog::merge, mc);
+	}
+
+	static Map<String, int[]> readSkyHanni(JsonObject root, String uuid, String profile) {
+		JsonObject at = root;
+		for (String key : List.of("storage", "players", uuid, "profiles", profile, "crimsonIsle", "trophyFishes")) {
+			if (at == null) return Map.of();
+			JsonObject next = null;
+			for (Map.Entry<String, JsonElement> e : at.entrySet()) {
+				if (e.getKey().equalsIgnoreCase(key) && e.getValue().isJsonObject()) next = e.getValue().getAsJsonObject();
+			}
+			at = next;
+		}
+		if (at == null) return Map.of();
+		Map<String, int[]> out = new LinkedHashMap<>();
+		at.asMap().forEach((fish, tiers) -> {
+			String name = canonical(fish);
+			if (!Trophy.names(Trophy.FISH).contains(name) || !tiers.isJsonObject()) return;
+			int[] c = new int[4];
+			tiers.getAsJsonObject().asMap().forEach((tier, n) -> {
+				if (TIERS.contains(tier) && n.isJsonPrimitive()) c[TIERS.indexOf(tier)] = n.getAsInt();
+			});
+			out.put(name, c);
+		});
+		return out;
+	}
+
+	/** Totals only go up, so the higher count is the newer one. */
+	private static void merge(Map<String, int[]> other) {
+		boolean changed = false;
+		for (Map.Entry<String, int[]> e : other.entrySet()) {
+			int[] own = data.counts.computeIfAbsent(e.getKey(), k -> new int[4]);
+			for (int i = 0; i < 4; i++) {
+				changed |= e.getValue()[i] > own[i];
+				own[i] = Math.max(own[i], e.getValue()[i]);
+			}
+		}
+		if (changed) save();
+	}
+
 	public static void tick(Minecraft mc) {
 		if (mc.player == null) return;
+		importOnce(mc);
 		long now = System.currentTimeMillis();
 		if (mc.player.fishing != null) {
 			if (now - lastHook > 60_000) fishingSince = now;
 			lastHook = now;
+			bobber = new double[]{Math.floor(mc.player.fishing.getX()), Math.floor(mc.player.fishing.getY()), Math.floor(mc.player.fishing.getZ())};
 			SessionEngine.noteFishing();
 		}
 	}

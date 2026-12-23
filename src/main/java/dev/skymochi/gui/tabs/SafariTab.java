@@ -11,11 +11,10 @@ import dev.skymochi.safari.Safari;
 import dev.skymochi.safari.SafariLog;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.item.Items;
 
 final class SafariTab extends Tab {
 	SafariTab() {
-		super("Safari", "Guaranteed catches, catch times and a checklist", Items.LEAD);
+		super("Safari", "Guaranteed catches, catch times and a checklist");
 	}
 
 	private static List<InfoLine> checklist(String biome) {

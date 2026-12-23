@@ -47,6 +47,7 @@ public final class DropTracker {
 		public String boss;
 		public int tier;
 		public int totalKills;
+		public Map<String, Integer> magicFindBonus = new HashMap<>();
 	}
 
 	private static Data data = new Data();
@@ -72,19 +73,38 @@ public final class DropTracker {
 		return currentBoss() != null && System.currentTimeMillis() - lastSeen < 180_000;
 	}
 
+	/** Your Magic Find at this moment. Automatic mode adds what your last drop had on top of the tab list, such as a bestiary bonus. */
+	public static int magicFind() {
+		Config c = Config.get();
+		double tab = Sky.stat("Magic Find", -1);
+		return c.autoMagicFind && tab >= 0 ? (int) Math.round(tab) + magicFindBonus() : c.magicFind;
+	}
+
+	/** Magic Find that only counts for this boss and is not in the tab list. */
+	public static int magicFindBonus() {
+		return data.boss == null ? 0 : data.magicFindBonus.getOrDefault(data.boss, 0);
+	}
+
+	private static void readMagicFind(int shown) {
+		Config c = Config.get();
+		if (!c.autoMagicFind) return;
+		c.magicFind = shown;
+		double tab = Sky.stat("Magic Find", -1);
+		if (tab >= 0 && data.boss != null) data.magicFindBonus.put(data.boss, Math.max(0, shown - (int) Math.round(tab)));
+	}
+
 	public static double magicFindMultiplier() {
-		return 1.0 + Config.get().magicFind / 100.0;
+		return 1.0 + magicFind() / 100.0;
 	}
 
 	/** Chance per boss with Magic Find, and with the RNG meter when that drop is selected on it. */
 	public static double chance(SlayerData.Drop d) {
 		double base = d.chance();
-		RngMeters.Meter m = data.boss == null ? null : RngMeters.get(data.boss);
-		if (m != null) {
-			for (Map.Entry<String, RngMeters.Item> e : m.items.entrySet()) {
-				if (!e.getValue().id.equals(d.id()) && !e.getKey().equalsIgnoreCase(d.name())) continue;
-				if (e.getValue().odds > 0) base *= RngMeters.boosted(e.getValue(), m, e.getKey()) / e.getValue().odds;
-			}
+		SlayerData.Boss b = currentBoss();
+		if (b != null) {
+			RngMeters.Meter m = RngMeters.slayer(b);
+			RngMeters.Item i = m.items.get(d.name());
+			if (i != null) base = RngMeters.boosted(i, m, d.name());
 		}
 		return Math.min(0.999, base * magicFindMultiplier());
 	}
@@ -119,7 +139,7 @@ public final class DropTracker {
 		if (!text.contains("DROP!")) return;
 		Matcher m = DROP.matcher(text);
 		if (!m.find()) return;
-		if (m.group(2) != null && Config.get().autoMagicFind) Config.get().magicFind = (int) Txt.num(m.group(2));
+		if (m.group(2) != null) readMagicFind((int) Txt.num(m.group(2)));
 		onDrop(m.group(1).trim());
 	}
 
@@ -155,7 +175,7 @@ public final class DropTracker {
 			return;
 		}
 		Counter c = counter(best.id());
-		SessionEngine.addDrop(Activity.SLAYER, best.name(), Prices.sell(best.id()), c.kills);
+		SessionEngine.addDrop(Activity.SLAYER, best.name(), Prices.sell(SlayerData.priceId(best)), c.kills);
 		if (c.kills > 0) {
 			Chat.say(best.name() + " took " + Txt.commas(c.kills) + (c.kills == 1 ? " boss (" : " bosses (") + luck(chanceByNow(c)) + ").");
 		}
@@ -203,7 +223,7 @@ public final class DropTracker {
 			Counter c = data.counters.getOrDefault(d.id(), new Counter());
 			double p = chance(d);
 			int expected = (int) Math.round(1 / p);
-			out.add(new Line(d, c, expected, chanceByNow(c), Prices.sell(d.id()), perHour > 0 ? expected / perHour : 0));
+			out.add(new Line(d, c, expected, chanceByNow(c), Prices.sell(SlayerData.priceId(d)), perHour > 0 ? expected / perHour : 0));
 		}
 		out.sort(Config.get().trackerSort == 1 ? Comparator.comparingDouble(Line::byNow).reversed().thenComparingDouble(l -> l.drop.chance())
 			: Comparator.comparingDouble(l -> l.drop.chance()));
@@ -220,6 +240,7 @@ public final class DropTracker {
 		if (d == null && !Files.exists(Config.dir().resolve("drops.json"))) d = readOld();
 		if (d == null) return;
 		if (d.counters == null) d.counters = new HashMap<>();
+		if (d.magicFindBonus == null) d.magicFindBonus = new HashMap<>();
 		d.counters.values().removeIf(c -> c == null);
 		d.counters.values().forEach(c -> {
 			if (c.history == null) c.history = new ArrayList<>();

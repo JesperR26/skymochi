@@ -1,6 +1,8 @@
 package dev.skymochi.drops;
 
 import com.google.gson.reflect.TypeToken;
+import dev.skymochi.core.ItemNames;
+import dev.skymochi.core.Prices;
 import dev.skymochi.core.Resources;
 import dev.skymochi.core.Txt;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ public final class SlayerData {
 	private static final int[] XP = {5, 25, 100, 500, 1500};
 	private static final int[] XP_VAMPIRE = {10, 25, 60, 120, 150};
 	private static List<Boss> bosses;
+	private static Map<String, Map<String, Double>> meter;
 
 	private SlayerData() {
 	}
@@ -31,13 +34,30 @@ public final class SlayerData {
 		}
 	}
 
-	private record Json(List<Boss> bosses) {
+	private record Json(List<Boss> bosses, Map<String, Map<String, Double>> meter) {
 	}
 
 	public static List<Boss> bosses() {
-		if (bosses == null) bosses = Resources.load("slayer_drops.json", new TypeToken<Json>() {
-		}).bosses();
+		if (bosses == null) {
+			Json j = Resources.load("slayer_drops.json", new TypeToken<Json>() {
+			});
+			meter = j.meter;
+			bosses = j.bosses;
+		}
 		return bosses;
+	}
+
+	/** Slayer XP that guarantees a drop on the RNG meter, or 0 when it is not on there. */
+	public static double meterXp(String boss, String id) {
+		bosses();
+		return meter.getOrDefault(boss, Map.of()).getOrDefault(id, 0.0);
+	}
+
+	/** Some drops are listed without the level that prices need. */
+	public static String priceId(Drop d) {
+		if (Prices.get(d.id) > 0) return d.id;
+		String id = ItemNames.id(d.name);
+		return id.isEmpty() ? d.id : id;
 	}
 
 	public static Boss find(String name, int tier) {

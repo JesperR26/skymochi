@@ -15,11 +15,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.world.item.Items;
 
 final class SessionTab extends Tab {
 	SessionTab() {
-		super("Session", "One tracker for profit, kills, drops, XP and goals", Items.CLOCK);
+		super("Session", "One tracker for profit, kills, drops, XP and goals");
 	}
 
 	private static List<InfoLine> summary() {
@@ -67,7 +66,7 @@ final class SessionTab extends Tab {
 		List<Activity> all = List.of(Activity.values());
 		List<String> names = new ArrayList<>(List.of("Automatic"));
 		all.forEach(a -> names.add(a.label));
-		rows.add(new Rows.Cycle("Activity", "Automatic follows where you are and what you do", () -> names, () -> {
+		rows.add(new Rows.Dropdown("Activity", "Automatic follows where you are and what you do", () -> names, () -> {
 			Activity a = Activity.parse(c.pinned);
 			return a == null ? 0 : a.ordinal() + 1;
 		}, v -> c.pinned = v == 0 ? "" : all.get(v - 1).name()));

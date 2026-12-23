@@ -12,7 +12,9 @@ import dev.skymochi.gui.Rows;
 import dev.skymochi.gui.Rows.InfoLine;
 import dev.skymochi.gui.Tab;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.item.ItemStack;
@@ -21,9 +23,10 @@ final class CrimsonTab extends Tab {
 	/** Any other starrable item picked from the hand, or empty for the armor sets. */
 	private static String heldId = "";
 	private static String message = "";
+	private static final List<String> MATERIALS = List.of("ESSENCE_CRIMSON", "KUUDRA_TEETH", "HEAVY_PEARL", "SKYBLOCK_COIN");
 
 	CrimsonTab() {
-		super("Crimson Gear", "Materials for starring and levelling Kuudra gear", net.minecraft.world.item.Items.BLAZE_POWDER);
+		super("Crimson Gear", "Materials for starring and levelling Kuudra gear");
 	}
 
 	private static Config.Crimson c() {
@@ -32,26 +35,67 @@ final class CrimsonTab extends Tab {
 
 	private static CrimsonCalc.Materials needed() {
 		if (!heldId.isEmpty()) return CrimsonCalc.starring(heldId, c().fromStars, c().toStars);
-		return CrimsonCalc.upgradeAll(CrimsonCalc.SETS.get(c().set), CrimsonCalc.PIECES.get(c().piece), c().fromTier, c().fromStars, c().toTier, c().toStars, c().fieryFee,
-			c().infernalFee);
+		return CrimsonCalc.upgradeAll(set(), piece(), c().fromTier, c().fromStars, c().toTier, c().toStars);
 	}
 
+	private static String set() {
+		return CrimsonCalc.SETS.get(c().set);
+	}
+
+	private static String piece() {
+		return CrimsonCalc.PIECES.get(c().piece);
+	}
+
+	private static double price(String id) {
+		return id.equals("SKYBLOCK_COIN") ? 1 : Prices.get(id);
+	}
+
+	private static String name(String id) {
+		return id.equals("SKYBLOCK_COIN") ? "Coins" : ItemNames.name(id);
+	}
+
+	private static double value(CrimsonCalc.Materials m) {
+		return m.items.entrySet().stream().mapToDouble(e -> price(e.getKey()) * e.getValue()).sum();
+	}
+
+	/** Every material, also the ones this step does not need, so nothing looks forgotten. */
 	private static List<InfoLine> lines() {
 		CrimsonCalc.Materials m = needed();
+		if (m.items.isEmpty()) return List.of(Parts.quiet("Nothing needed. Pick a higher star or tier"));
 		List<InfoLine> out = new ArrayList<>();
-		double total = 0;
+		Set<String> ids = new LinkedHashSet<>(heldId.isEmpty() ? MATERIALS : List.of());
+		ids.addAll(m.items.keySet());
 		boolean unpriced = false;
-		for (Map.Entry<String, Long> e : m.items.entrySet()) {
-			boolean coins = e.getKey().equals("SKYBLOCK_COIN");
-			double price = coins ? 1 : Prices.get(e.getKey());
-			total += price * e.getValue();
-			unpriced |= price <= 0;
-			out.add(Parts.line(coins ? "Coins" : ItemNames.name(e.getKey()), Txt.commas(e.getValue()) + (coins || price <= 0 ? "" : "  (" + Txt.compact(price * e.getValue()) + ")")));
+		for (String id : ids) {
+			long n = m.get(id);
+			unpriced |= n > 0 && price(id) <= 0;
+			String worth = id.equals("SKYBLOCK_COIN") || n == 0 ? "" : price(id) > 0 ? "  (" + Txt.compact(price(id) * n) + ")" : "  (no price)";
+			out.add(InfoLine.of(name(id), n == 0 ? Parts.l().muted : Parts.l().text, n == 0 ? "none" : Txt.commas(n) + worth, n == 0 ? Parts.l().muted : Parts.l().text));
 		}
-		if (out.isEmpty()) return List.of(Parts.quiet("Nothing needed. Pick a higher star or tier"));
-		out.add(InfoLine.of("Total" + (unpriced ? " (some have no price)" : ""), Parts.l().text, Txt.compact(total), Parts.l().accent));
+		double total = value(m);
+		if (c().buyPiece && heldId.isEmpty()) {
+			for (String p : CrimsonCalc.pieces(piece())) {
+				String id = CrimsonCalc.id(c().fromTier, set(), p);
+				unpriced |= Prices.get(id) <= 0;
+				total += Prices.get(id);
+				out.add(InfoLine.of(ItemNames.name(id), Parts.l().text, "1" + (Prices.get(id) > 0 ? "  (" + Txt.compact(Prices.get(id)) + ")" : "  (no price)"), Parts.l().text));
+			}
+		}
+		out.add(InfoLine.of("Total" + (unpriced ? " (some have no price)" : ""), Parts.l().accent, Txt.compact(total), Parts.l().accent));
 		if (Goals.perHour() > 0) out.add(Parts.line("At your income", Txt.duration(total / Goals.perHour() * 3600)));
-		if (heldId.isEmpty() && m.feeUnknown) out.add(InfoLine.of("Without the coin fee for Fiery or Infernal, fill it in below", Parts.l().warn));
+		return out;
+	}
+
+	private static List<InfoLine> steps() {
+		List<InfoLine> out = new ArrayList<>();
+		String p = CrimsonCalc.pieces(piece()).getFirst();
+		for (CrimsonCalc.Step s : CrimsonCalc.steps(set(), p, c().fromTier, c().fromStars, c().toTier, c().toStars)) {
+			out.add(InfoLine.of(s.name(), Parts.l().accent2, Txt.compact(value(s.cost())), Parts.l().text));
+			List<String> parts = new ArrayList<>();
+			s.cost().items.forEach((id, n) -> parts.add((n >= 100_000 ? Txt.compact(n) : Txt.commas(n)) + " " + name(id)));
+			out.add(Parts.quiet("    " + String.join(", ", parts)));
+		}
+		if (out.isEmpty()) out.add(Parts.quiet("Nothing needed"));
 		return out;
 	}
 
@@ -97,9 +141,9 @@ final class CrimsonTab extends Tab {
 	public void build(List<Rows.Row> rows, MainScreen screen) {
 		rows.add(new Rows.Button("Item in your hand", () -> message.isEmpty() ? "Fills in the piece, tier and stars" : message, () -> "Read", () -> read(screen)));
 		if (heldId.isEmpty()) {
-			rows.add(new Rows.Cycle("Set", null, () -> CrimsonCalc.SETS, () -> c().set, v -> c().set = v));
-			rows.add(new Rows.Cycle("Piece", null, () -> CrimsonCalc.PIECES, () -> c().piece, v -> c().piece = v));
-			rows.add(new Rows.Cycle("From tier", null, () -> CrimsonCalc.TIERS, () -> c().fromTier, v -> {
+			rows.add(new Rows.Dropdown("Set", null, () -> CrimsonCalc.SETS, () -> c().set, v -> c().set = v));
+			rows.add(new Rows.Dropdown("Piece", null, () -> CrimsonCalc.PIECES, () -> c().piece, v -> c().piece = v));
+			rows.add(new Rows.Dropdown("From tier", null, () -> CrimsonCalc.TIERS, () -> c().fromTier, v -> {
 				c().fromTier = v;
 				fix();
 			}));
@@ -112,7 +156,7 @@ final class CrimsonTab extends Tab {
 		}
 		rows.add(new Rows.Slider("From stars", null, 0, 15, 1, () -> c().fromStars, v -> c().fromStars = v, v -> "" + v));
 		if (heldId.isEmpty()) {
-			rows.add(new Rows.Cycle("To tier", null, () -> CrimsonCalc.TIERS, () -> c().toTier, v -> {
+			rows.add(new Rows.Dropdown("To tier", null, () -> CrimsonCalc.TIERS, () -> c().toTier, v -> {
 				c().toTier = v;
 				c().fromTier = Math.min(c().fromTier, v);
 				fix();
@@ -121,11 +165,12 @@ final class CrimsonTab extends Tab {
 		rows.add(new Rows.Slider("To stars", null, 0, 15, 1, () -> c().toStars, v -> c().toStars = Math.min(v, maxTo()), v -> "" + v));
 		rows.add(Parts.section("You need"));
 		rows.add(new Rows.Info(CrimsonTab::lines));
+		if (heldId.isEmpty()) {
+			rows.add(new Rows.Toggle("Add the armor itself", "Counts the lowest price of the piece you start from", () -> c().buyPiece, v -> c().buyPiece = v));
+			rows.add(Parts.section("Step by step, per piece"));
+			rows.add(new Rows.Info(CrimsonTab::steps));
+			rows.add(new Rows.Note("A piece needs 10 stars before it can go up a tier, and starts at 0 stars again after that."));
+		}
 		rows.add(Parts.prices());
-		rows.add(Parts.section("Coin fees"));
-		rows.add(new Rows.Note("A piece needs 10 stars before it can go up a tier, and starts at 0 stars again after that. Essence and teeth for every tier are filled in. "
-			+ "The coin fees for Fiery and Infernal are not confirmed, so type what the game shows you."));
-		rows.add(new Rows.Number("Burning to Fiery", "Per piece", "coins", () -> c().fieryFee, v -> c().fieryFee = (long) v));
-		rows.add(new Rows.Number("Fiery to Infernal", "Per piece", "coins", () -> c().infernalFee, v -> c().infernalFee = (long) v));
 	}
 }

@@ -28,6 +28,9 @@ public class Config {
 	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static Config instance = new Config();
 
+	/** Which version wrote the file, so changed defaults can reach existing files once. */
+	public int version = 0;
+
 	// Loadout swap
 	public boolean enabled = true;
 	public String swapKey = "key.keyboard.unknown";
@@ -62,6 +65,7 @@ public class Config {
 	public Mining mining = new Mining();
 	public Dungeons dungeons = new Dungeons();
 	public Slayer slayer = new Slayer();
+	public Rng rng = new Rng();
 	public Pets pets = new Pets();
 	public Goals goals = new Goals();
 	public Safari safari = new Safari();
@@ -124,15 +128,18 @@ public class Config {
 	public static class Dungeons {
 		public boolean chestProfit = true;
 		public boolean includeEssence = true;
-		public boolean kismet = false;
-		public int chestCost = 0;
-		public boolean key = false;
+		/** Floor to calculate for, such as M7. Empty means the last one played. */
+		public String floor = "";
 	}
 
 	public static class Slayer {
 		public boolean countMagicFind = true;
 		public boolean timers = true;
-		public int averageOver = 20;
+	}
+
+	public static class Rng {
+		/** Item to count with per meter: a name, "best", or nothing for the one selected in the game. */
+		public Map<String, String> item = new LinkedHashMap<>();
 	}
 
 	public static class Pets {
@@ -146,10 +153,15 @@ public class Config {
 		public boolean diana = false;
 		public int otherGrowth = 0;
 		public int wisdom = 0;
-		public String skill = "Combat";
+		/** Empty follows the skill you train. */
+		public String skill = "";
 		public String plan = "GOLDEN_DRAGON";
 		public String planRarity = "LEGENDARY";
 		public int planLevel = 1;
+		/** 0 for the highest level. */
+		public int planTo = 0;
+		public long planPaid = 0;
+		public String onlyRarity = "";
 		public Map<String, Integer> xpPerHour = new LinkedHashMap<>();
 		public boolean useMeasuredXp = true;
 		public boolean ruleCheck = true;
@@ -189,6 +201,7 @@ public class Config {
 		public int minTier = 3;
 		public boolean onlyMissing = false;
 		public boolean goldenTimer = true;
+		public boolean waypoints = true;
 	}
 
 	public static class Zoom {
@@ -207,12 +220,13 @@ public class Config {
 		public int fromStars = 0;
 		public int toTier = 1;
 		public int toStars = 5;
-		public long fieryFee = 0;
-		public long infernalFee = 0;
+		/** Also count buying the piece you start from. */
+		public boolean buyPiece = false;
 	}
 
 	public static class Boards {
-		public boolean online = true;
+		/** Off until the player switches it on, because Elite asks public projects for permission first. */
+		public boolean elite = false;
 		public boolean showOwnRank = true;
 		public String last = "networth-normal";
 		public String profileId = "";
@@ -257,8 +271,17 @@ public class Config {
 				Skymochi.LOGGER.info("Imported settings from {}", old.getFileName());
 			}
 		}
+		instance.migrate();
 		instance.clamp();
 		save();
+	}
+
+	private void migrate() {
+		if (version < 21) {
+			if (look != null && "Skymochi".equals(look.prefix)) look.prefix = "SkyMochi";
+			if (pets != null && "Combat".equals(pets.skill)) pets.skill = "";
+		}
+		version = 21;
 	}
 
 	private static Config read(Path file) {
@@ -355,8 +378,13 @@ public class Config {
 		if (mining == null) mining = new Mining();
 		if (dungeons == null) dungeons = new Dungeons();
 		if (slayer == null) slayer = new Slayer();
+		if (dungeons.floor == null) dungeons.floor = "";
+		if (rng == null) rng = new Rng();
+		if (rng.item == null) rng.item = new LinkedHashMap<>();
 		if (pets == null) pets = new Pets();
 		if (pets.xpPerHour == null) pets.xpPerHour = new LinkedHashMap<>();
+		if (pets.skill == null) pets.skill = "";
+		if (pets.onlyRarity == null) pets.onlyRarity = "";
 		if (pets.expected == null) pets.expected = new LinkedHashMap<>();
 		if (goals == null) goals = new Goals();
 		if (goals.list == null) goals.list = new ArrayList<>();
@@ -369,7 +397,6 @@ public class Config {
 		if (alerts == null) alerts = new Alerts();
 		if (prices == null) prices = new Prices();
 		session.idleSeconds = Math.clamp(session.idleSeconds, 15, 600);
-		slayer.averageOver = Math.clamp(slayer.averageOver, 3, 100);
 		zoom.percent = Math.clamp(zoom.percent, 110, 1000);
 		if (zoom.key == null) zoom.key = "key.keyboard.unknown";
 		alerts.seconds = Math.clamp(alerts.seconds, 1, 15);

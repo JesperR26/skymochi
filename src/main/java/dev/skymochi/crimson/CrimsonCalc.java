@@ -2,6 +2,7 @@ package dev.skymochi.crimson;
 
 import com.google.gson.reflect.TypeToken;
 import dev.skymochi.core.Resources;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,15 +15,13 @@ public final class CrimsonCalc {
 	/** Stars a piece needs before it can go up a tier. Going up removes them. */
 	public static final int PRESTIGE_STARS = 10;
 	/** Essence, teeth and coins to leave each tier. */
-	private static final long[][] PRESTIGE = {{150, 10, 2_000_000}, {800, 20, 5_000_000}, {4_500, 50, 0}, {25_500, 80, 0}};
+	private static final long[][] PRESTIGE = {{150, 10, 2_000_000}, {800, 20, 5_000_000}, {4_500, 50, 10_000_000}, {25_500, 80, 20_000_000}};
 
 	private record Star(int essence, Map<String, Integer> items) {
 	}
 
 	public static final class Materials {
 		public final Map<String, Long> items = new LinkedHashMap<>();
-		/** A tier-up is included whose coin fee could not be confirmed. */
-		public boolean feeUnknown;
 
 		public void add(String id, long n) {
 			if (n > 0) items.merge(id, n, Long::sum);
@@ -30,7 +29,6 @@ public final class CrimsonCalc {
 
 		void addAll(Materials o) {
 			o.items.forEach(this::add);
-			feeUnknown |= o.feeUnknown;
 		}
 
 		public long get(String id) {
@@ -76,32 +74,47 @@ public final class CrimsonCalc {
 		return m;
 	}
 
-	/**
-	 * Everything from one tier and star count to another, for one piece.
-	 *
-	 * @param fieryFee    coins you paid or expect to pay for Burning to Fiery, 0 when unknown
-	 * @param infernalFee the same for Fiery to Infernal
-	 */
-	public static Materials upgrade(String set, String piece, int fromTier, int fromStars, int toTier, int toStars, long fieryFee, long infernalFee) {
-		Materials m = new Materials();
+	/** One stretch of the way there: a run of stars, or going up a tier. */
+	public record Step(String name, Materials cost) {
+	}
+
+	/** Every step from one tier and star count to another, for one piece. */
+	public static List<Step> steps(String set, String piece, int fromTier, int fromStars, int toTier, int toStars) {
+		List<Step> out = new ArrayList<>();
 		int stars = fromStars;
 		for (int t = fromTier; t < toTier; t++) {
-			m.addAll(starring(id(t, set, piece), stars, PRESTIGE_STARS));
-			m.add("ESSENCE_CRIMSON", PRESTIGE[t][0]);
-			m.add("KUUDRA_TEETH", PRESTIGE[t][1]);
-			long fee = t == 2 ? fieryFee : t == 3 ? infernalFee : PRESTIGE[t][2];
-			m.add("SKYBLOCK_COIN", fee);
-			if (fee == 0) m.feeUnknown = true;
+			stars(out, set, piece, t, stars, PRESTIGE_STARS);
+			Materials up = new Materials();
+			up.add("ESSENCE_CRIMSON", PRESTIGE[t][0]);
+			up.add("KUUDRA_TEETH", PRESTIGE[t][1]);
+			up.add("SKYBLOCK_COIN", PRESTIGE[t][2]);
+			out.add(new Step(TIERS.get(t) + " to " + TIERS.get(t + 1), up));
 			stars = 0;
 		}
-		m.addAll(starring(id(toTier, set, piece), stars, toStars));
+		stars(out, set, piece, toTier, stars, toStars);
+		return out;
+	}
+
+	private static void stars(List<Step> out, String set, String piece, int tier, int from, int to) {
+		Materials m = starring(id(tier, set, piece), from, to);
+		if (!m.items.isEmpty()) out.add(new Step(TIERS.get(tier) + " stars " + (from + 1) + " to " + to, m));
+	}
+
+	/** Everything from one tier and star count to another, for one piece. */
+	public static Materials upgrade(String set, String piece, int fromTier, int fromStars, int toTier, int toStars) {
+		Materials m = new Materials();
+		for (Step s : steps(set, piece, fromTier, fromStars, toTier, toStars)) m.addAll(s.cost);
 		return m;
 	}
 
-	public static Materials upgradeAll(String set, String piece, int fromTier, int fromStars, int toTier, int toStars, long fieryFee, long infernalFee) {
-		if (!piece.equals("Full set")) return upgrade(set, piece, fromTier, fromStars, toTier, toStars, fieryFee, infernalFee);
+	/** "Full set" means all four pieces. */
+	public static List<String> pieces(String piece) {
+		return piece.equals("Full set") ? PIECES.subList(0, 4) : List.of(piece);
+	}
+
+	public static Materials upgradeAll(String set, String piece, int fromTier, int fromStars, int toTier, int toStars) {
 		Materials m = new Materials();
-		for (String p : PIECES.subList(0, 4)) m.addAll(upgrade(set, p, fromTier, fromStars, toTier, toStars, fieryFee, infernalFee));
+		for (String p : pieces(piece)) m.addAll(upgrade(set, p, fromTier, fromStars, toTier, toStars));
 		return m;
 	}
 

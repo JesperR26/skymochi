@@ -9,14 +9,13 @@ import dev.skymochi.skills.SkillTable;
 import dev.skymochi.skills.Skills;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.item.Items;
 
 final class SkillsTab extends Tab {
 	private static int skill = -1;
 	private static double manual;
 
 	SkillsTab() {
-		super("Skills", "XP per hour and time until the next level", Items.EXPERIENCE_BOTTLE);
+		super("Skills", "XP per hour and time until the next level");
 	}
 
 	private static String current() {
@@ -60,7 +59,7 @@ final class SkillsTab extends Tab {
 
 	@Override
 	public void build(List<Rows.Row> rows, MainScreen screen) {
-		rows.add(new Rows.Cycle("Skill", null, () -> Skills.NAMES, () -> Skills.NAMES.indexOf(current()), v -> skill = v));
+		rows.add(new Rows.Dropdown("Skill", null, () -> Skills.NAMES, () -> Skills.NAMES.indexOf(current()), v -> skill = v));
 		rows.add(new Rows.Info(SkillsTab::lines));
 		rows.add(new Rows.Slider("Target level", null, 1, SkillTable.maxLevel(), 1, () -> Math.max(1, Skills.progress(current()).target), v -> Skills.progress(current()).target = v,
 			v -> "level " + v));

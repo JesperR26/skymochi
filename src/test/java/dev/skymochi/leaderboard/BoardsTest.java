@@ -24,4 +24,12 @@ class BoardsTest {
 		assertEquals("?", p.entries().get(1).name());
 		assertEquals(Map.of("a", 12), Boards.parseRanks("{\"ranks\":{\"a\":{\"rank\":12},\"b\":{\"rank\":-1}}}"));
 	}
+
+	@Test
+	void readsOwnSpot() {
+		Boards.Spot s = Boards.parseSpot("""
+			{"rank":120,"amount":50.5,"minAmount":3,"upcomingPlayers":[{"ign":"Above","profile":"Kiwi","amount":60}]}""");
+		assertEquals(new Boards.Spot(120, 50.5, new Boards.Entry("Above", "Kiwi", 60), 3), s);
+		assertEquals(-1, Boards.parseSpot("{\"rank\":-1,\"upcomingPlayers\":[]}").rank());
+	}
 }

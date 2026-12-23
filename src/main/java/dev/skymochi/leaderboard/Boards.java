@@ -36,11 +36,23 @@ public final class Boards {
 	public record Page(String id, int offset, List<Entry> entries, int total, double minimum) {
 	}
 
+	/** Someone's place on one leaderboard. {@code next} is the player right above, or null. */
+	public record Spot(int rank, double amount, Entry next, double minimum) {
+	}
+
+	/** A player that was looked up, with their rank on every leaderboard. */
+	public record Player(String uuid, String name, String profileId, Map<String, Integer> ranks) {
+	}
+
 	private record Cached<T>(T value, long at) {
 	}
 
 	private static volatile List<Board> boards = List.of();
 	private static final Map<String, Cached<Page>> PAGES = new HashMap<>();
+	private static final Map<String, Cached<Spot>> SPOTS = new HashMap<>();
+	private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+	private static Player found;
+	private static String searchStatus = "";
 	private static volatile Map<String, Integer> ranks = Map.of();
 	private static volatile long ranksAt;
 	private static volatile String status = "";
@@ -58,6 +70,7 @@ public final class Boards {
 		Config.get().boards.profileId = id;
 		ranks = Map.of();
 		ranksAt = 0;
+		SPOTS.clear();
 		Config.save();
 	}
 
@@ -91,7 +104,7 @@ public final class Boards {
 	}
 
 	private static void get(String key, String path, java.util.function.Consumer<String> use) {
-		if (!Config.get().boards.online || !BUSY.add(key)) return;
+		if (!Config.get().boards.elite || !BUSY.add(key)) return;
 		status = "Loading...";
 		Http.get(API + path).whenComplete((body, error) -> Minecraft.getInstance().execute(() -> {
 			BUSY.remove(key);
@@ -165,14 +178,82 @@ public final class Boards {
 	/** Own ranks, or an empty map. This is the one request that contains your public player and profile id. */
 	public static Map<String, Integer> ranks() {
 		Config.Boards c = Config.get().boards;
-		if (!c.online || !c.showOwnRank || c.profileId.isEmpty()) return Map.of();
+		if (!c.elite || !c.showOwnRank || c.profileId.isEmpty()) return Map.of();
 		long now = System.currentTimeMillis();
 		if (now - ranksAt > FRESH_MS) {
 			ranksAt = now;
-			String uuid = Minecraft.getInstance().getUser().getProfileId().toString().replace("-", "");
+			String uuid = ownUuid();
 			get("ranks", "/leaderboards/" + uuid + "/" + c.profileId, body -> ranks = parseRanks(body));
 		}
 		return ranks;
+	}
+
+	public static String ownUuid() {
+		return Minecraft.getInstance().getUser().getProfileId().toString().replace("-", "");
+	}
+
+	/** A player's exact place on a board, or null while it loads. A rank of 0 or less means they are not on it. */
+	public static Spot spot(String board, String uuid, String profile) {
+		if (!Config.get().boards.elite || uuid.isEmpty() || profile.isEmpty()) return null;
+		String key = board + "@" + uuid;
+		Cached<Spot> c = SPOTS.get(key);
+		long now = System.currentTimeMillis();
+		if (c == null || now - c.at > FRESH_MS) {
+			// Remember the attempt, so a failing request is not repeated every frame.
+			SPOTS.put(key, new Cached<>(c == null ? null : c.value, now));
+			get("spot " + key, "/leaderboard/" + URLEncoder.encode(board, StandardCharsets.UTF_8) + "/" + uuid + "/" + profile + "?upcoming=1",
+				body -> SPOTS.put(key, new Cached<>(parseSpot(body), System.currentTimeMillis())));
+		}
+		return c == null ? null : c.value;
+	}
+
+	static Spot parseSpot(String body) {
+		JsonObject o = new Gson().fromJson(body, JsonObject.class);
+		Entry next = null;
+		if (o.has("upcomingPlayers") && o.get("upcomingPlayers").isJsonArray() && !o.getAsJsonArray("upcomingPlayers").isEmpty()) {
+			JsonObject n = o.getAsJsonArray("upcomingPlayers").get(0).getAsJsonObject();
+			next = new Entry(text(n, "ign", "?"), text(n, "profile", ""), number(n, "amount"));
+		}
+		return new Spot((int) number(o, "rank"), number(o, "amount"), next, number(o, "minAmount"));
+	}
+
+	public static Player found() {
+		return found;
+	}
+
+	public static String searchStatus() {
+		return searchStatus;
+	}
+
+	/** Looks a player up by name: Mojang knows the id, Elite the profile and its ranks. */
+	public static void search(String name) {
+		found = null;
+		String n = name.trim();
+		if (!NAME.matcher(n).matches()) {
+			searchStatus = "That is not a Minecraft name";
+			return;
+		}
+		searchStatus = "Looking for " + n + "...";
+		Http.get("https://api.mojang.com/users/profiles/minecraft/" + n).thenCompose(body -> {
+			JsonObject o = new Gson().fromJson(body, JsonObject.class);
+			String uuid = text(o, "id", "");
+			String exact = text(o, "name", n);
+			if (!uuid.matches("[0-9a-f]{32}")) throw new IllegalStateException("No such player");
+			return Http.get(API + "/weight/" + uuid).thenCompose(w -> {
+				String profile = text(new Gson().fromJson(w, JsonObject.class), "selectedProfileId", "");
+				if (!profile.matches("[0-9a-fA-F-]{32,36}")) throw new IllegalStateException("No profile");
+				String id = profile.replace("-", "");
+				return Http.get(API + "/leaderboards/" + uuid + "/" + id).thenApply(ranks -> new Player(uuid, exact, id, parseRanks(ranks)));
+			});
+		}).whenComplete((p, error) -> Minecraft.getInstance().execute(() -> {
+			if (error != null) {
+				Skymochi.LOGGER.warn("Player lookup failed", error);
+				searchStatus = "Could not find " + n + " on the leaderboards";
+				return;
+			}
+			found = p;
+			searchStatus = "";
+		}));
 	}
 
 	static Map<String, Integer> parseRanks(String body) {

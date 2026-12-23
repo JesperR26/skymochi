@@ -23,6 +23,7 @@ public final class ChestValue {
 		public final List<Item> items = new ArrayList<>();
 		public double coins;
 		public double extraCost;
+		public int keys;
 		public boolean opened;
 		public boolean unknown;
 
@@ -96,6 +97,7 @@ public final class ChestValue {
 		} else if (!line.equals("FREE")) {
 			Item i = item(line, ids, price, true);
 			c.extraCost += i.value;
+			if (i.name.equals("Dungeon Chest Key")) c.keys += i.count;
 		}
 	}
 

@@ -20,7 +20,7 @@ public final class Http {
 		if (client == null) {
 			client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NORMAL)
 				.executor(Executors.newFixedThreadPool(2, r -> {
-					Thread t = new Thread(r, "Skymochi web");
+					Thread t = new Thread(r, "SkyMochi web");
 					t.setDaemon(true);
 					return t;
 				})).build();
@@ -29,7 +29,7 @@ public final class Http {
 	}
 
 	public static CompletableFuture<String> get(String url) {
-		HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "Skymochi/" + Skymochi.version())
+		HttpRequest req = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "SkyMochi/" + Skymochi.version())
 			.header("Accept", "application/json").GET().build();
 		return client().sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenApply(r -> {
 			if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());

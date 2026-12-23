@@ -19,12 +19,17 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.Util;
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.MemoryStack;
+import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
 /** Custom menu background pictures, kept in config/skymochi/backgrounds. */
 public final class Backgrounds {
 	private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("skymochi", "menu_background");
 	private static String loaded = "";
 	private static boolean ok;
+	private static volatile boolean choosing;
 	private static int w;
 	private static int h;
 
@@ -67,6 +72,44 @@ public final class Backgrounds {
 		}
 	}
 
+	/** Adds a picture and shows it right away. */
+	public static boolean use(Path file) {
+		String name = add(file);
+		if (name == null) return false;
+		Theme.look().image = name;
+		Theme.look().background = 2;
+		return true;
+	}
+
+	/** Opens the file window of the system. It blocks until it is closed, so only macOS, which insists on it, gets it on the game thread. */
+	public static void choose(MainScreen screen) {
+		if (choosing) return;
+		choosing = true;
+		Runnable ask = () -> {
+			String picked = null;
+			try (MemoryStack stack = MemoryStack.stackPush()) {
+				PointerBuffer types = stack.mallocPointer(3);
+				for (String t : List.of("*.png", "*.jpg", "*.jpeg")) types.put(stack.UTF8(t));
+				types.flip();
+				picked = TinyFileDialogs.tinyfd_openFileDialog("Choose a background picture", null, types, "Pictures", false);
+			} catch (RuntimeException | LinkageError e) {
+				Skymochi.LOGGER.warn("Could not open the file window", e);
+			}
+			String file = picked;
+			Minecraft.getInstance().execute(() -> {
+				choosing = false;
+				if (file != null && use(Path.of(file))) screen.refresh();
+			});
+		};
+		if (Util.getPlatform() == Util.OS.OSX) {
+			ask.run();
+		} else {
+			Thread t = new Thread(ask, "SkyMochi file window");
+			t.setDaemon(true);
+			t.start();
+		}
+	}
+
 	private static NativeImage read(Path p) throws IOException {
 		if (p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png")) {
 			try (InputStream in = Files.newInputStream(p)) {
@@ -92,7 +135,7 @@ public final class Backgrounds {
 			NativeImage img = read(p);
 			w = img.getWidth();
 			h = img.getHeight();
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, new DynamicTexture(() -> "Skymochi background", img));
+			Minecraft.getInstance().getTextureManager().register(TEXTURE, new DynamicTexture(() -> "SkyMochi background", img));
 			ok = true;
 		} catch (Exception e) {
 			Skymochi.LOGGER.warn("Could not load background {}", name, e);

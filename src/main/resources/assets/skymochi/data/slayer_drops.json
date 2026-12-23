@@ -528,6 +528,103 @@
    ]
   },
   {
+   "id": "SVEN_PACKMASTER_5_BOSS",
+   "boss": "Sven Packmaster",
+   "tier": 5,
+   "drops": [
+    {
+     "id": "FURBALL",
+     "name": "Furball",
+     "chance": 0.01
+    },
+    {
+     "id": "ATTRIBUTE_SHARD_FRAGMENT_EXTRACT",
+     "name": "Packmaster Shard",
+     "chance": 0.01
+    },
+    {
+     "id": "SPIRIT",
+     "name": "Spirit Rune",
+     "chance": 0.0025
+    },
+    {
+     "id": "CRITICAL",
+     "name": "Critical",
+     "chance": 0.0025
+    },
+    {
+     "id": "ENCHANTMENT_BUTCHER_6",
+     "name": "Butcher",
+     "chance": 0.0025
+    },
+    {
+     "id": "RED_CLAW_EGG",
+     "name": "Red Claw Egg",
+     "chance": 0.002
+    },
+    {
+     "id": "SLAYER_DISCOUNT",
+     "name": "Slayer Discount Shard",
+     "chance": 0.002
+    },
+    {
+     "id": "SLAYENT_RING",
+     "name": "Slayen't Ring",
+     "chance": 0.0015
+    },
+    {
+     "id": "COUTURE",
+     "name": "Couture Rune",
+     "chance": 0.0015
+    },
+    {
+     "id": "EVER_REGENERATING_HEART",
+     "name": "Ever Regenerating Heart",
+     "chance": 0.0015
+    },
+    {
+     "id": "OVERFLUX_CAPACITOR",
+     "name": "Overflux Capacitor",
+     "chance": 0.001
+    },
+    {
+     "id": "BOWL_OF_FRESH_AIR",
+     "name": "Bowl of Fresh Air",
+     "chance": 0.001
+    },
+    {
+     "id": "GRIZZLY_BAIT",
+     "name": "Grizzly Salmon",
+     "chance": 0.001
+    },
+    {
+     "id": "NATURE_SPIRIT",
+     "name": "Nature Spirit",
+     "chance": 0.00075
+    },
+    {
+     "id": "POINTY_EYE",
+     "name": "Pointy Eye",
+     "chance": 0.00075
+    },
+    {
+     "id": "SOUL_OF_THE_OMEGA",
+     "name": "Soul of the Omega",
+     "chance": 0.0003
+    },
+    {
+     "id": "PLASMA_NUCLEUS",
+     "name": "Plasma Nucleus",
+     "chance": 0.0002
+    },
+    {
+     "id": "DYE_CELESTE",
+     "name": "Celeste Dye",
+     "chance": 1e-05
+    }
+   ]
+  },
+  {
    "id": "TARANTULA_BROODFATHER_1_BOSS",
    "boss": "Tarantula Broodfather",
    "tier": 1,
@@ -880,5 +977,97 @@
     }
    ]
   }
- ]
+ ],
+ "meter": {
+  "Revenant Horror": {
+   "DYE_MATCHA": 25000000,
+   "ZOMBIE_SLAYER": 200000,
+   "UNDEAD_CATALYST": 50000,
+   "SMITE": 200000,
+   "BEHEADED_HORROR": 500000,
+   "SLAYER_DISCOUNT": 250000,
+   "REVENANT_CATALYST": 100000,
+   "SNAKE": 333333,
+   "FESTERING_MAGGOT": 500000,
+   "SCYTHE_BLADE": 250000,
+   "SEVERED_HAND": 666666,
+   "SHARD_OF_THE_SHREDDED": 500000,
+   "WARDEN_HEART": 2500000
+  },
+  "Tarantula Broodfather": {
+   "DYE_BRICK_RED": 25000000,
+   "SPIDER_CATALYST": 50000,
+   "BITE": 200000,
+   "TARANTULA_CATALYST": 100000,
+   "BANE_OF_ARTHROPODS": 200000,
+   "FLY_SWATTER": 200000,
+   "SLAYER_DISCOUNT": 250000,
+   "TARANTULA_TALISMAN": 200000,
+   "DARKNESS_WITHIN": 200000,
+   "VIAL_OF_VENOM": 500000,
+   "DIGESTED_MOSQUITO": 500000,
+   "SHRIVELED_WASP": 250000,
+   "ENSNARED_SNAIL": 666666,
+   "PRIMORDIAL_EYE": 2500000
+  },
+  "Sven Packmaster": {
+   "DYE_CELESTE": 25000000,
+   "SPIRIT": 200000,
+   "FURBALL": 50000,
+   "CRITICAL": 200000,
+   "RED_CLAW_EGG": 250000,
+   "SLAYER_DISCOUNT": 250000,
+   "SLAYENT_RING": 333333,
+   "COUTURE": 333333,
+   "OVERFLUX_CAPACITOR": 500000,
+   "BOWL_OF_FRESH_AIR": 500000,
+   "GRIZZLY_BAIT": 500000,
+   "EVER_REGENERATING_HEART": 333333,
+   "NATURE_SPIRIT": 666666,
+   "POINTY_EYE": 666666,
+   "SOUL_OF_THE_OMEGA": 1666666,
+   "PLASMA_NUCLEUS": 2500000,
+   "ENCHANTMENT_BUTCHER_6": 200000,
+   "ATTRIBUTE_SHARD_FRAGMENT_EXTRACT": 50000
+  },
+  "Voidgloom Seraph": {
+   "DYE_BYZANTIUM": 25000000,
+   "SUMMONING_EYE": 50000,
+   "ENDERSNAKE": 200000,
+   "TRANSMISSION_TUNER": 20000,
+   "HAZMAT_ENDERMAN": 50000,
+   "POCKET_ESPRESSO_MACHINE": 100000,
+   "SLAYER_DISCOUNT": 500000,
+   "SMARTY_PANTS": 25000,
+   "DRAGON": 100000,
+   "HANDY_BLOOD_CHALICE": 200000,
+   "SINFUL_DICE": 200000,
+   "EXCEEDINGLY_RARE_ENDER_ARTIFACT_UPGRADER": 1000000,
+   "ETHERWARP_MERGER": 100000,
+   "PET_SKIN_ENDERMAN_SLAYER": 200000,
+   "ENCHANT": 666666,
+   "ENDSTONE_IDOL": 666666,
+   "JUDGEMENT_CORE": 666666
+  },
+  "Inferno Demonlord": {
+   "DYE_FLAME": 25000000,
+   "POTION_WISP_ICE": 20000,
+   "LAVATEARS": 20000,
+   "SCORCHED_BOOKS": 50000,
+   "KELVIN_INVERTER": 20000,
+   "ARCHFIEND_DICE": 50000,
+   "SLAYER_DISCOUNT": 500000,
+   "FIERY_BURST": 200000,
+   "ULTIMATE_REITERATE": 25000,
+   "HIGH_CLASS_ARCHFIEND_DICE": 200000,
+   "WILSON_ENGINEERING_PLANS": 500000,
+   "SUBZERO_INVERTER": 500000
+  },
+  "Riftstalker Bloodfiend": {
+   "DYE_SANGRIA": 500000,
+   "MCGRUBBER_BURGER": 9000,
+   "UNFANGED_VAMPIRE_PART": 22500,
+   "ENCHANTED_BOOK_BUNDLE_THE_ONE": 12857
+  }
+ }
 }

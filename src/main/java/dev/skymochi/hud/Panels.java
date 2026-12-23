@@ -8,6 +8,7 @@ import dev.skymochi.core.Sky;
 import dev.skymochi.core.Txt;
 import dev.skymochi.drops.DropTracker;
 import dev.skymochi.drops.SlayerData;
+import dev.skymochi.dungeon.DungeonDrops;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.Trophy;
 import dev.skymochi.fishing.TrophyLog;
@@ -44,6 +45,9 @@ public final class Panels {
 	private Panels() {
 	}
 
+	private static final String[] TIER_LETTERS = {"Bronze", "Silver", "Gold", "Diamond"};
+	private static final int[] TIER_COLORS = {0xFFCD7F32, 0xFFC8CDD2, 0xFFFFD24A, 0xFF7FE9FF};
+
 	private static Look l() {
 		return Theme.look();
 	}
@@ -62,6 +66,10 @@ public final class Panels {
 		Hud.add(new TextPanel("fishing", "Trophy Fishing", true, 0.99F, 0.97F, TrophyLog::here, Panels::fishing));
 		Hud.add(new TextPanel("pet", "Active Pet", false, 0.01F, 0.75F, () -> Sky.onSkyblock() && !PetWatch.active().isEmpty(), Panels::pet));
 		Hud.add(new TextPanel("goals", "Goals", false, 0.99F, 0.8F, () -> Sky.onSkyblock() && !Config.get().goals.list.isEmpty(), Panels::goals));
+		Hud.add(new TextPanel("rng", "RNG Meter", false, 0.01F, 0.45F, () -> Sky.onSkyblock() && meter() != null, Panels::rng));
+		Hud.add(new TextPanel("skill", "Skill Training", false, 0.99F, 0.6F, () -> Sky.onSkyblock() && Skills.perHour(Skills.lastSkill()) > 0, Panels::skill));
+		Hud.add(new TextPanel("trophies", "Trophy Log", false, 0.99F, 0.3F, () -> Sky.inArea("Crimson Isle", "Lotus Atoll"), Panels::trophies));
+		Hud.add(new TextPanel("totals", "All Sessions", false, 0.01F, 0.9F, () -> Sky.onSkyblock(), Panels::totals));
 		Hud.add(new AlertHud());
 	}
 
@@ -123,12 +131,11 @@ public final class Panels {
 				double hour = per * SlayerTracker.bossesPerHour();
 				c.add("Average/h at your speed", Txt.compact(hour), hour < 0 ? l().bad : l().good);
 			}
-		} else if (a == Activity.DUNGEON && RngMeters.get("Catacombs " + DungeonTracker.floor()) != null) {
+		} else if (a == Activity.DUNGEON && !DungeonDrops.of(DungeonTracker.floor()).isEmpty()) {
 			double per = DungeonTracker.profitPerRun(DungeonTracker.floor());
 			c.add("Average per run", Txt.compact(per), per < 0 ? l().bad : l().hudText);
 			if (DungeonTracker.runsPerHour() > 0) c.add("Average/h at your speed", Txt.compact(per * DungeonTracker.runsPerHour()), per < 0 ? l().bad : l().good);
-		} else if (a == Activity.DUNGEON) {
-			c.note("Flip through the RNG meter for averages", l().muted);
+			if (s.keys + s.kismets > 0) c.add("Keys / Kismets", s.keys + " / " + s.kismets);
 		}
 	}
 
@@ -203,7 +210,7 @@ public final class Panels {
 
 	private static Content overdue(boolean preview) {
 		SlayerData.Boss boss = DropTracker.currentBoss();
-		Content c = new Content(boss == null ? "Revenant Horror V" : boss.label()).right("MF " + Config.get().magicFind);
+		Content c = new Content(boss == null ? "Revenant Horror V" : boss.label()).right("MF " + DropTracker.magicFind());
 		c.minWidth = 178;
 		if (preview || boss == null) {
 			c.raw("Warden Heart", l().hudText, "4,210/5,882  51%", Theme.heat(0.51)).raw("Severed Hand", l().hudText, "380/1,681  20%", Theme.heat(0.2));
@@ -213,6 +220,84 @@ public final class Panels {
 		if (lines.isEmpty()) c.note("No tracked drops for this boss", l().subtextOnHud());
 		overdueLines(c, lines);
 		return c;
+	}
+
+	// ---- RNG meter ----
+
+	/** The meter of what you are doing: the slayer boss or the dungeon floor. */
+	private static RngMeters.Meter meter() {
+		return switch (SessionEngine.activity()) {
+			case SLAYER -> DropTracker.currentBoss() == null ? null : RngMeters.slayer(DropTracker.currentBoss());
+			case DUNGEON -> DungeonDrops.of(DungeonTracker.floor()).isEmpty() ? null : RngMeters.dungeon(DungeonTracker.floor());
+			default -> null;
+		};
+	}
+
+	private static Content rng(boolean preview) {
+		if (preview) {
+			return new Content("RNG Meter").right("62%").add("Judgement Core", "1 in 790", l().accent).bar(0.62, l().accent).add("Full in", "507 bosses");
+		}
+		boolean slayer = SessionEngine.activity() == Activity.SLAYER;
+		RngMeters.Meter m = meter();
+		Content c = new Content("RNG Meter");
+		double perRun = slayer ? SlayerTracker.meterXp(DropTracker.currentBoss()) : DungeonDrops.S_PLUS;
+		double mult = slayer ? SlayerTracker.magicFind() : 1;
+		RngMeters.Item i = m.items.get(m.selected);
+		if (i != null && i.required > 0) {
+			double full = Math.min(1, m.stored / i.required);
+			c.right(Txt.percent(full)).add(m.selected, "1 in " + Txt.commas(1 / Math.min(1, RngMeters.boosted(i, m, m.selected) * mult)), l().accent).bar(full, l().accent);
+			c.add("Full in", Txt.commas(Math.ceil(Math.max(0, i.required - m.stored) / perRun)) + (slayer ? " bosses" : " S+ runs"));
+		} else {
+			c.note("No item selected", l().warn);
+		}
+		if (!Prices.ready()) return c;
+		List<RngMeters.Choice> best = RngMeters.choices(m, Prices::sell, mult, perRun);
+		if (!best.isEmpty() && best.getFirst().extra() > 0 && !best.getFirst().name().equals(m.selected)) c.add("Most profit", best.getFirst().name(), l().warn);
+		return c;
+	}
+
+	// ---- skills and totals ----
+
+	private static Content skill(boolean preview) {
+		if (preview) return new Content("Combat 54").right("1.85M/h").add("Level 55 in", "3h 12m").bar(0.62, l().accent).add("Level 60 in", "41h");
+		String s = Skills.lastSkill();
+		Skills.Progress p = Skills.progress(s);
+		Content c = new Content(s + (p.level >= 0 ? " " + p.level : "")).right(Txt.compact(Skills.perHour(s)) + "/h");
+		if (p.next > 0 && p.level >= 0) {
+			c.add("Level " + (p.level + 1) + " in", Txt.duration(Skills.hoursToNext(s) * 3600)).bar(p.current / p.next, l().accent);
+			if (p.target > p.level + 1) c.add("Level " + p.target + " in", Txt.duration(Skills.hoursToTarget(s) * 3600));
+		} else {
+			c.note(p.level < 0 ? "Open /skills once to load your level" : "Highest level", l().subtextOnHud());
+		}
+		return c;
+	}
+
+	private static Content totals(boolean preview) {
+		if (preview) return new Content("All Sessions").add("Voidgloom Seraph", "14.2M/h", l().good).add("Dungeons", "31.0M/h", l().good).add("Mining", "9.8M/h", l().good);
+		Content c = new Content("All Sessions");
+		double sum = 0;
+		for (Activity a : Activity.values()) {
+			Session s = SessionEngine.session(a);
+			if (s.isEmpty()) continue;
+			double profit = s.profit(Prices::sell);
+			sum += profit;
+			c.add(a.label, Txt.compact(profit) + "  " + Txt.compact(s.perHour(profit)) + "/h", profit < 0 ? l().bad : l().good);
+		}
+		return c.right(Txt.compact(sum));
+	}
+
+	private static Content trophies(boolean preview) {
+		boolean frog = !preview && TrophyLog.frogs();
+		List<Trophy.Fish> all = frog ? Trophy.FROGS : Trophy.FISH;
+		Content c = new Content(frog ? "Trophy Frogs" : "Trophy Fish");
+		int goal = Config.get().fishing.minTier;
+		int done = 0;
+		for (Trophy.Fish f : all) {
+			int best = TrophyLog.best(f.name());
+			if (best >= goal) done++;
+			c.raw(f.name(), best >= goal ? l().good : l().hudText, best == 0 ? "-" : TIER_LETTERS[best - 1] + " " + TrophyLog.total(f.name()), best == 0 ? l().bad : TIER_COLORS[best - 1]);
+		}
+		return c.right(done + "/" + all.size());
 	}
 
 	// ---- mining ----

@@ -11,13 +11,12 @@ import dev.skymochi.gui.Rows.InfoLine;
 import dev.skymochi.gui.Tab;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.world.item.Items;
 
 final class GoalsTab extends Tab {
 	private static String query = "";
 
 	GoalsTab() {
-		super("Goals", "Can I afford it? Hours left at your own income", Items.GOLD_INGOT);
+		super("Goals", "Can I afford it? Hours left at your own income");
 	}
 
 	private static List<InfoLine> results(MainScreen screen) {

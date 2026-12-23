@@ -2,6 +2,7 @@ package dev.skymochi.hud;
 
 import dev.skymochi.config.Config;
 import dev.skymochi.config.Look;
+import dev.skymochi.fishing.TrophySpots;
 import dev.skymochi.gui.Theme;
 import dev.skymochi.mining.Nucleus;
 import dev.skymochi.mining.Route;
@@ -23,12 +24,16 @@ public final class Waypoints {
 
 	public static void render(GuiGraphicsExtractor g) {
 		Minecraft mc = Minecraft.getInstance();
-		if (!Config.get().mining.nucleus || mc.player == null || mc.gui.screen() != null) return;
-		boolean here = Nucleus.here();
-		if (!here && !Nucleus.customRoute()) return;
+		if (mc.player == null || mc.gui.screen() != null) return;
 		Camera cam = mc.gameRenderer.mainCamera();
 		if (!cam.isInitialized()) return;
 		Matrix4f matrix = cam.getViewRotationProjectionMatrix(new Matrix4f());
+		List<Route.Point> fishing = TrophySpots.shown();
+		for (int i = fishing.size() - 1; i >= 0; i--) {
+			draw(g, mc, cam, matrix, fishing.get(i), fishing.get(i).name(), i == 0 ? Theme.look().accent : Theme.withAlpha(Theme.look().hudText, 170), i == 0);
+		}
+		boolean here = Nucleus.here();
+		if (!Config.get().mining.nucleus || !here && !Nucleus.customRoute()) return;
 		Look l = Theme.look();
 		List<Route.Point> route = Nucleus.route();
 		for (int i = Math.min(AHEAD, route.size() - 1); i >= 0; i--) {

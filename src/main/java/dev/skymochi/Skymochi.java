@@ -55,7 +55,7 @@ import org.slf4j.LoggerFactory;
 
 public class Skymochi implements ClientModInitializer {
 	public static final String MOD_ID = "skymochi";
-	public static final Logger LOGGER = LoggerFactory.getLogger("Skymochi");
+	public static final Logger LOGGER = LoggerFactory.getLogger("SkyMochi");
 	private static KeyMapping openMenu;
 	private static KeyMapping nextWaypoint;
 	private static KeyMapping previousWaypoint;

@@ -2,7 +2,7 @@
 	"schemaVersion": 1,
 	"id": "skymochi-test",
 	"version": "1.0.0",
-	"name": "Skymochi tests",
+	"name": "SkyMochi tests",
 	"environment": "*",
 	"entrypoints": {
 		"main": ["dev.skymochi.test.FakeSkyblock"],

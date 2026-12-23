@@ -16,17 +16,43 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import net.minecraft.world.item.Items;
 
 final class PetsTab extends Tab {
 	private static final int LISTED = 15;
+	private static final List<String> RARITIES = List.of("COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC");
 
 	PetsTab() {
-		super("Pets", "What levelling a pet costs, takes and earns", Items.BONE);
+		super("Pets", "What levelling a pet costs, takes and earns");
 	}
 
 	private static Config.Pets c() {
 		return Config.get().pets;
+	}
+
+	/** The picked skill, or the one trained last. */
+	private static String skill() {
+		if (!c().skill.isEmpty()) return c().skill;
+		return PetData.SKILLS.contains(Skills.lastSkill()) ? Skills.lastSkill() : "Combat";
+	}
+
+	private static int rarityColor(String rarity) {
+		return switch (rarity) {
+			case "UNCOMMON" -> 0xFF55FF55;
+			case "RARE" -> 0xFF6C8CFF;
+			case "EPIC" -> 0xFFC050E0;
+			case "LEGENDARY" -> 0xFFFFAA00;
+			case "MYTHIC" -> 0xFFFF55FF;
+			default -> Parts.l().text;
+		};
+	}
+
+	private static List<String> rarities() {
+		return PetData.all().get(c().plan).rarities();
+	}
+
+	private static int target() {
+		int max = PetData.maxLevel(c().plan);
+		return c().planTo <= 0 ? max : Math.clamp(c().planTo, 1, max);
 	}
 
 	/** Skill XP per hour: measured while training, else what was typed plus Wisdom. */
@@ -39,20 +65,22 @@ final class PetsTab extends Tab {
 		PetData.Pet p = PetData.all().get(c().plan);
 		List<InfoLine> out = new ArrayList<>();
 		if (p == null) return List.of(Parts.quiet("Pick a pet"));
-		String skill = c().skill;
+		String skill = skill();
 		int max = PetData.maxLevel(c().plan);
-		double xp = Math.max(0, PetData.xpTo(c().plan, c().planRarity, max) - PetData.xpTo(c().plan, c().planRarity, c().planLevel));
+		int to = target();
+		double xp = Math.max(0, PetData.xpTo(c().plan, c().planRarity, to) - PetData.xpTo(c().plan, c().planRarity, c().planLevel));
 		double rate = PetData.rate(c().plan, skill, PetWatch.growth(skill));
 		double perHour = xpPerHour(skill);
-		out.add(Parts.line("Pet XP to level " + max, Txt.commas(xp)));
-		out.add(Parts.line("Pet XP per " + skill + " XP", String.format(Locale.ROOT, "%.2f", rate)));
-		out.add(Parts.line(skill + " XP needed", rate > 0 ? Txt.commas(xp / rate) : "this skill does not level it"));
-		out.add(Parts.line("Time", rate > 0 && perHour > 0 ? Parts.hours(xp / rate / perHour) : "fill in your XP per hour below"));
-		double buy = Prices.get("LVL_1_" + c().planRarity + "_" + c().plan);
+		out.add(InfoLine.of(Txt.title(c().planRarity) + " " + p.name(), rarityColor(c().planRarity), "level " + c().planLevel + " to " + to, Parts.l().text));
+		out.add(Parts.line("Pet XP needed", Txt.commas(xp)));
+		out.add(Parts.line(skill + " XP needed", rate > 0 ? Txt.commas(xp / rate) + String.format(Locale.ROOT, "  (%.2f pet XP each)", rate) : "this skill does not level it"));
+		out.add(Parts.line("Time", rate > 0 && perHour > 0 ? Parts.hours(xp / rate / perHour) + " at " + Txt.compact(perHour) + "/h" : "fill in your XP per hour"));
+		double market = Prices.get("LVL_1_" + c().planRarity + "_" + c().plan);
+		double buy = c().planPaid > 0 ? c().planPaid : market;
 		double sell = Prices.sell("LVL_" + max + "_" + c().planRarity + "_" + c().plan);
-		out.add(Parts.line("Buy at level 1", buy > 0 ? Txt.compact(buy) : "no price"));
+		out.add(Parts.line(c().planPaid > 0 ? "You paid" : "Buy at level 1", buy > 0 ? Txt.compact(buy) : "no price"));
 		out.add(Parts.line("Sell at level " + max + ", after fee", sell > 0 ? Txt.compact(sell) : "no price"));
-		if (buy > 0 && sell > 0) {
+		if (buy > 0 && sell > 0 && to == max) {
 			out.add(Parts.money("Profit", sell - buy));
 			if (rate > 0 && perHour > 0 && xp > 0) out.add(Parts.money("Profit per hour", (sell - buy) / (xp / rate / perHour)));
 		}
@@ -60,23 +88,24 @@ final class PetsTab extends Tab {
 	}
 
 	private static List<InfoLine> best(MainScreen screen) {
-		String skill = c().skill;
+		String skill = skill();
 		double perHour = xpPerHour(skill);
 		List<InfoLine> out = new ArrayList<>();
 		if (!Prices.ready()) return List.of(Parts.quiet("Waiting for prices"));
 		for (PetData.Offer o : PetData.offers(skill, PetWatch.growth(skill), Prices::get, Prices::sell)) {
-			if (o.profit() < c().minProfit) continue;
+			if (o.profit() < c().minProfit || !c().onlyRarity.isEmpty() && !o.rarity().equals(c().onlyRarity)) continue;
 			String right = String.format(Locale.ROOT, "%.2f per XP", o.perXp());
 			if (perHour > 0) right += ", " + Txt.compact(o.perXp() * perHour) + "/h, " + Parts.hours(o.skillXp() / perHour);
-			out.add(new InfoLine(null, Txt.title(o.rarity()) + " " + o.name() + "  +" + Txt.compact(o.profit()), Parts.l().text, right, Parts.l().good, () -> {
+			out.add(new InfoLine(null, Txt.title(o.rarity()) + " " + o.name() + "  +" + Txt.compact(o.profit()), rarityColor(o.rarity()), right, Parts.l().good, () -> {
 				c().plan = o.id();
 				c().planRarity = o.rarity();
 				c().planLevel = 1;
+				fix();
 				screen.refresh();
 			}));
 			if (out.size() == LISTED) break;
 		}
-		if (out.isEmpty()) out.add(Parts.quiet("No pet makes a profit with this skill right now"));
+		if (out.isEmpty()) out.add(Parts.quiet("No pet of this rarity makes a profit with this skill right now"));
 		return out;
 	}
 
@@ -84,43 +113,49 @@ final class PetsTab extends Tab {
 		String pet = PetWatch.active();
 		List<InfoLine> out = new ArrayList<>();
 		out.add(Parts.line("Active pet", pet.isEmpty() ? "none seen" : pet + (PetWatch.level() > 0 ? ", level " + PetWatch.level() : "")));
-		out.add(Parts.line("Pet Growth", String.format(Locale.ROOT, "%.1f", PetWatch.growth(c().skill)) + (c().autoGrowth && Sky.stat("Pet Growth", -1) >= 0 ? " from the tab list" : " from the settings")));
+		out.add(Parts.line("Pet Growth", String.format(Locale.ROOT, "%.1f", PetWatch.growth(skill())) + (c().autoGrowth && Sky.stat("Pet Growth", -1) >= 0 ? " from the tab list" : " from the settings")));
 		return out;
 	}
 
 	@Override
 	public void build(List<Rows.Row> rows, MainScreen screen) {
-		rows.add(new Rows.Cycle("While doing", "The skill you level the pet with", () -> PetData.SKILLS, () -> Math.max(0, PetData.SKILLS.indexOf(c().skill)), v -> {
-			c().skill = PetData.SKILLS.get(v);
+		rows.add(new Rows.Dropdown("Skill you train", "Automatic follows what you are doing", () -> {
+			List<String> out = new ArrayList<>(List.of(c().skill.isEmpty() ? "Automatic (" + skill() + ")" : "Automatic"));
+			out.addAll(PetData.SKILLS);
+			return out;
+		}, () -> PetData.SKILLS.indexOf(c().skill) + 1, v -> {
+			c().skill = v == 0 ? "" : PetData.SKILLS.get(v - 1);
 			screen.refresh();
 		}));
-		rows.add(new Rows.Number(c().skill + " XP per hour", "Before Wisdom. Your measured speed is used while you train", "/h", () -> c().xpPerHour.getOrDefault(c().skill, 0),
-			v -> c().xpPerHour.put(c().skill, (int) v)));
-		rows.add(Parts.section("Most profitable with " + c().skill));
-		rows.add(new Rows.Info(() -> best(screen)));
-		rows.add(new Rows.Note("Based on the lowest auctions right now. Check how often a pet really sells before you buy one."));
-		rows.add(new Rows.Number("Hide profit below", null, "coins", () -> c().minProfit, v -> c().minProfit = (int) v));
-		rows.add(Parts.section("Level one pet"));
+		rows.add(new Rows.Number(skill() + " XP per hour", "Before Wisdom. Your measured speed is used while you train", "/h", () -> c().xpPerHour.getOrDefault(skill(), 0),
+			v -> c().xpPerHour.put(skill(), (int) v)));
+
+		rows.add(Parts.section("Calculate one pet"));
 		List<String> ids = PetData.all().keySet().stream().sorted(Comparator.comparing(i -> PetData.all().get(i).name())).toList();
 		List<String> names = ids.stream().map(i -> PetData.all().get(i).name()).toList();
-		rows.add(new Rows.Cycle("Pet", "Or click one in the list above", () -> names, () -> Math.max(0, ids.indexOf(c().plan)), v -> {
+		rows.add(new Rows.Dropdown("Pet", null, () -> names, () -> Math.max(0, ids.indexOf(c().plan)), v -> {
 			c().plan = ids.get(v);
-			fixRarity();
+			fix();
 			screen.refresh();
 		}));
-		rows.add(new Rows.Text("Find a pet", "Type a name", "Golden Dragon", 120, () -> "", v -> {
-			for (int i = 0; i < names.size(); i++) {
-				if (v.length() > 1 && names.get(i).toLowerCase(Locale.ROOT).startsWith(v.toLowerCase(Locale.ROOT))) {
-					c().plan = ids.get(i);
-					fixRarity();
-					return;
-				}
-			}
-		}));
-		rows.add(new Rows.Cycle("Rarity", null, () -> PetData.all().get(c().plan).rarities().stream().map(Txt::title).toList(),
-			() -> Math.max(0, PetData.all().get(c().plan).rarities().indexOf(c().planRarity)), v -> c().planRarity = PetData.all().get(c().plan).rarities().get(v)));
-		rows.add(new Rows.Slider("Current level", null, 1, 200, 1, () -> c().planLevel, v -> c().planLevel = Math.min(v, PetData.maxLevel(c().plan)), v -> "level " + v));
+		rows.add(new Rows.Dropdown("Rarity", null, () -> rarities().stream().map(Txt::title).toList(), () -> Math.max(0, rarities().indexOf(c().planRarity)),
+			v -> c().planRarity = rarities().get(v)).colors(i -> rarityColor(rarities().get(i))));
+		int max = PetData.maxLevel(c().plan);
+		rows.add(new Rows.Slider("From level", null, 1, max, 1, () -> c().planLevel, v -> c().planLevel = v, v -> "" + v));
+		rows.add(new Rows.Slider("To level", null, 1, max, 1, PetsTab::target, v -> c().planTo = v == max ? 0 : v, v -> "" + v));
+		rows.add(new Rows.Number("Price you paid", "Leave at 0 to use the lowest price", "coins", () -> c().planPaid, v -> c().planPaid = (long) v));
 		rows.add(new Rows.Info(PetsTab::plan));
+
+		rows.add(Parts.section("Most profitable"));
+		rows.add(new Rows.Dropdown("Rarity", null, () -> {
+			List<String> out = new ArrayList<>(List.of("Every rarity"));
+			RARITIES.forEach(x -> out.add(Txt.title(x)));
+			return out;
+		}, () -> RARITIES.indexOf(c().onlyRarity) + 1, v -> c().onlyRarity = v == 0 ? "" : RARITIES.get(v - 1)).colors(i -> i == 0 ? Parts.l().text : rarityColor(RARITIES.get(i - 1))));
+		rows.add(new Rows.Number("Hide profit below", null, "coins", () -> c().minProfit, v -> c().minProfit = (int) v));
+		rows.add(new Rows.Info(() -> best(screen)));
+		rows.add(new Rows.Note("Click one to calculate it above. Based on the lowest auctions right now, so check how often a pet really sells before you buy one."));
+
 		rows.add(Parts.section("Pet Growth"));
 		rows.add(new Rows.Note("Every point of Pet Growth adds 1% pet XP. The mod reads it from the Stats widget in the tab list. Without that it adds up the sources below."));
 		rows.add(new Rows.Info(PetsTab::active));
@@ -144,9 +179,11 @@ final class PetsTab extends Tab {
 		rows.add(Parts.panel("pet", "Active pet panel", "Pet, level, growth and whether it is the correct one"));
 	}
 
-	private static void fixRarity() {
-		List<String> r = PetData.all().get(c().plan).rarities();
+	private static void fix() {
+		List<String> r = rarities();
 		if (!r.contains(c().planRarity)) c().planRarity = r.getLast();
+		c().planTo = 0;
+		c().planPaid = 0;
 		c().planLevel = Math.min(c().planLevel, PetData.maxLevel(c().plan));
 	}
 }

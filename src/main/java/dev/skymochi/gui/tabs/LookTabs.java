@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntSupplier;
 import net.minecraft.util.Util;
-import net.minecraft.world.item.Items;
 
 final class LookTabs {
 	private LookTabs() {
@@ -23,7 +22,7 @@ final class LookTabs {
 
 	static final class Zoom extends Tab {
 		Zoom() {
-			super("Zoom", "Zoom in while you aim an Etherwarp", Items.SPYGLASS);
+			super("Zoom", "Zoom in while you aim an Etherwarp");
 		}
 
 		@Override
@@ -40,7 +39,7 @@ final class LookTabs {
 
 	static final class Panels extends Tab {
 		Panels() {
-			super("HUD & Alerts", "Every panel in one place", Items.ITEM_FRAME);
+			super("HUD & Alerts", "Every panel in one place");
 		}
 
 		@Override
@@ -62,7 +61,7 @@ final class LookTabs {
 
 	static final class Appearance extends Tab {
 		Appearance() {
-			super("Appearance", "Colors, font, background and shapes", Items.PAINTING);
+			super("Appearance", "Colors, font, background and shapes");
 		}
 
 		private static void color(List<Rows.Row> rows, String name, IntSupplier get, IntConsumer set) {
@@ -72,11 +71,31 @@ final class LookTabs {
 			}));
 		}
 
+		private static void background(List<Rows.Row> rows, MainScreen screen, Look l) {
+			rows.add(Parts.section("Background"));
+			rows.add(new Rows.Buttons("Your own picture", () -> "Any PNG or JPG. You can also drop one on this window",
+				List.of(new Rows.Action("Choose picture", () -> Backgrounds.choose(screen)), new Rows.Action("Folder", () -> Util.getPlatform().openPath(Backgrounds.dir())))));
+			rows.add(new Rows.Dropdown("Background", null, () -> List.of("One color", "Gradient", "Picture"), () -> l.background, v -> {
+				l.background = v;
+				screen.refresh();
+			}));
+			if (l.background == 1) {
+				color(rows, "Gradient top", () -> l.gradientTop, v -> l.gradientTop = v);
+				color(rows, "Gradient bottom", () -> l.gradientBottom, v -> l.gradientBottom = v);
+			} else if (l.background == 2) {
+				List<String> images = Backgrounds.list();
+				if (images.isEmpty()) rows.add(new Rows.Note("There are no pictures yet. Choose one above."));
+				else rows.add(new Rows.Dropdown("Picture", null, () -> images, () -> Math.max(0, images.indexOf(l.image)), v -> l.image = images.get(v)));
+				rows.add(new Rows.Slider("Darken picture", "Keeps text readable", 0, 100, 5, () -> l.imageDim, v -> l.imageDim = v, v -> v + "%"));
+			}
+			rows.add(new Rows.Slider("Dim the game behind", null, 0, 100, 5, () -> l.backdrop, v -> l.backdrop = v, v -> v + "%"));
+		}
+
 		@Override
 		public void build(List<Rows.Row> rows, MainScreen screen) {
 			Look l = Theme.look();
 			List<String> presets = new ArrayList<>(Theme.PRESETS.keySet());
-			rows.add(new Rows.Cycle("Theme", "A starting point. Change anything below", () -> {
+			rows.add(new Rows.Dropdown("Theme", "A starting point. Change anything below", () -> {
 				List<String> o = new ArrayList<>(presets);
 				if (!presets.contains(l.preset)) o.add("Custom");
 				return o;
@@ -85,9 +104,11 @@ final class LookTabs {
 				screen.refresh();
 			}));
 
+			background(rows, screen, l);
+
 			rows.add(Parts.section("Font"));
 			List<String> fonts = new ArrayList<>(Theme.FONTS.keySet());
-			rows.add(new Rows.Cycle("Font", "Used in the menu and on the HUD", () -> {
+			rows.add(new Rows.Dropdown("Font", "Used in the menu and on the HUD", () -> {
 				List<String> o = new ArrayList<>(Theme.FONTS.values());
 				if (!fonts.contains(l.font)) o.add("Custom");
 				return o;
@@ -97,23 +118,6 @@ final class LookTabs {
 			rows.add(new Rows.Text("Font from a resource pack", "Its id, for example mypack:myfont", "minecraft:default", 150, () -> l.font, v -> l.font = v));
 			rows.add(new Rows.Toggle("Text shadow in the menu", null, () -> l.menuShadow, v -> l.menuShadow = v));
 			rows.add(new Rows.Toggle("Text shadow on the HUD", null, () -> l.hudShadow, v -> l.hudShadow = v));
-
-			rows.add(Parts.section("Background"));
-			rows.add(new Rows.Cycle("Background", null, () -> List.of("One color", "Gradient", "Picture"), () -> l.background, v -> {
-				l.background = v;
-				screen.refresh();
-			}));
-			if (l.background == 1) {
-				color(rows, "Gradient top", () -> l.gradientTop, v -> l.gradientTop = v);
-				color(rows, "Gradient bottom", () -> l.gradientBottom, v -> l.gradientBottom = v);
-			} else if (l.background == 2) {
-				List<String> images = Backgrounds.list();
-				rows.add(new Rows.Cycle("Picture", images.isEmpty() ? "Drop a PNG or JPG on this window" : "Drop a picture on this window to add one", () -> images,
-					() -> Math.max(0, images.indexOf(l.image)), v -> l.image = images.get(v)));
-				rows.add(new Rows.Button("Picture folder", null, "Open", () -> Util.getPlatform().openPath(Backgrounds.dir())));
-				rows.add(new Rows.Slider("Darken picture", "Keeps text readable", 0, 100, 5, () -> l.imageDim, v -> l.imageDim = v, v -> v + "%"));
-			}
-			rows.add(new Rows.Slider("Dim the game behind", null, 0, 100, 5, () -> l.backdrop, v -> l.backdrop = v, v -> v + "%"));
 
 			rows.add(Parts.section("Menu colors"));
 			color(rows, "Accent", () -> l.accent, v -> l.accent = v);
@@ -140,12 +144,12 @@ final class LookTabs {
 			color(rows, "Panel text", () -> l.hudText, v -> l.hudText = v);
 
 			rows.add(Parts.section("Shape"));
-			rows.add(new Rows.Cycle("Corners", null, () -> List.of("Square", "Slightly round", "Round"), () -> l.corners, v -> l.corners = v));
+			rows.add(new Rows.Dropdown("Corners", null, () -> List.of("Square", "Slightly round", "Round"), () -> l.corners, v -> l.corners = v));
 			rows.add(new Rows.Toggle("Window border", null, () -> l.menuBorder, v -> l.menuBorder = v));
 			rows.add(new Rows.Toggle("Animations", null, () -> l.animations, v -> l.animations = v));
 			rows.add(new Rows.Slider("Menu width", null, 380, 900, 10, () -> l.menuWidth, v -> l.menuWidth = v, v -> "" + v));
 			rows.add(new Rows.Slider("Menu height", null, 220, 600, 10, () -> l.menuHeight, v -> l.menuHeight = v, v -> "" + v));
-			rows.add(new Rows.Text("Chat prefix", "In front of messages from the mod", "Skymochi", 110, () -> l.prefix, v -> l.prefix = v));
+			rows.add(new Rows.Text("Chat prefix", "In front of messages from the mod", "SkyMochi", 110, () -> l.prefix, v -> l.prefix = v));
 		}
 	}
 }

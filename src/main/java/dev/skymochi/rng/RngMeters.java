@@ -6,6 +6,8 @@ import dev.skymochi.core.Items;
 import dev.skymochi.core.Menus;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Txt;
+import dev.skymochi.drops.SlayerData;
+import dev.skymochi.dungeon.DungeonDrops;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,8 @@ public final class RngMeters {
 	private static final Pattern ONE_IN = Pattern.compile("1(?: in |/)([\\d,.]+[kKmM]?)");
 	private static final Pattern PROGRESS = Pattern.compile("([\\d,.]+[kKmM]?)/([\\d,.]+[kKmM]?)");
 	private static final Pattern FLOOR = Pattern.compile("\\(([FM][1-7])\\)|(?:^| )([FM][1-7])(?:$| )");
+	private static final Pattern PLACE = Pattern.compile("Floor ([IV]+)\\b");
+	private static final Pattern SET = Pattern.compile("^You set your (.+?) RNG Meter to drop (.+?)!$");
 	private static final Pattern STORED = Pattern.compile("RNG Meter - ([\\d,]+) Stored XP");
 
 	public static class Item {
@@ -31,6 +35,16 @@ public final class RngMeters {
 		public double odds;
 		/** Meter XP or score for a guaranteed drop. */
 		public double required;
+		/** Coins the drop adds to its chest. */
+		public double cost;
+
+		public double profit(ToDoubleFunction<String> price) {
+			return Math.max(0, price.applyAsDouble(id) - cost);
+		}
+	}
+
+	/** One item you could select. {@code extra} is what selecting it adds to every run in the long run. */
+	public record Choice(String name, Item item, double profit, double extra, double runs) {
 	}
 
 	public static class Meter {
@@ -63,7 +77,7 @@ public final class RngMeters {
 	public static void load() {
 		Data d = Config.readData("rng_meters.json", Data.class);
 		if (d == null || d.meters == null) return;
-		d.meters.values().removeIf(m -> m == null || m.items == null || m.pages == null);
+		d.meters.values().removeIf(m -> m == null || m.items == null || m.pages == null || m.selected == null);
 		data = d;
 	}
 
@@ -79,12 +93,114 @@ public final class RngMeters {
 		return data.meters.get(key);
 	}
 
-	public static void put(String key, Meter m) {
-		data.meters.put(key, m);
+	public static String dungeonKey(String floor) {
+		return "Catacombs " + floor;
 	}
 
-	public static void forget(String key) {
-		data.meters.remove(key);
+	/** Every drop of a floor with the known odds, plus your selected item and progress. */
+	public static Meter dungeon(String floor) {
+		Meter m = new Meter();
+		for (DungeonDrops.Drop d : DungeonDrops.of(floor)) {
+			Item i = new Item();
+			i.id = d.id();
+			i.odds = d.odds();
+			i.required = d.score();
+			i.cost = d.cost();
+			m.items.put(ItemNames.name(d.id()), i);
+		}
+		return withProgress(m, dungeonKey(floor));
+	}
+
+	/** The same for a slayer boss, where the odds depend on the tier. */
+	public static Meter slayer(SlayerData.Boss b) {
+		Meter m = new Meter();
+		for (SlayerData.Drop d : b.drops()) {
+			Item i = new Item();
+			i.id = SlayerData.priceId(d);
+			i.odds = d.chance();
+			i.required = SlayerData.meterXp(b.boss(), d.id());
+			m.items.put(d.name(), i);
+		}
+		return withProgress(m, b.boss());
+	}
+
+	private static Meter withProgress(Meter m, String key) {
+		Meter seen = data.meters.get(key);
+		if (seen == null) return m;
+		m.stored = seen.stored;
+		m.selected = seen.selected;
+		// Drops newer than this version of the mod only exist in what the menu showed.
+		seen.items.forEach((name, i) -> {
+			if (find(m, name, i.id) == null) m.items.put(name, i);
+		});
+		String known = find(m, seen.selected, "");
+		if (known != null) m.selected = known;
+		return m;
+	}
+
+	private static String find(Meter m, String name, String id) {
+		if (m.items.containsKey(name)) return name;
+		String wanted = ItemNames.id(name);
+		for (Map.Entry<String, Item> e : m.items.entrySet()) {
+			String own = e.getValue().id;
+			if (!own.isEmpty() && (own.equals(id) || own.equals(wanted)) || e.getKey().equalsIgnoreCase(name)) return e.getKey();
+		}
+		return null;
+	}
+
+	/**
+	 * Drops per run in the long run while an item stays selected. The chance climbs to three times the base as the meter fills, a full
+	 * meter guarantees the drop, and the meter starts over after it.
+	 */
+	public static double selectedRate(double odds, double runsToFill) {
+		if (runsToFill <= 0) return odds;
+		double runs = 0;
+		double without = 1;
+		for (int i = 0; i < runsToFill && without > 1e-6; i++) {
+			runs += without;
+			without *= 1 - Math.min(1, odds * (1 + 2 * i / runsToFill));
+		}
+		return 1 / (runs + without);
+	}
+
+	/** What each item would add per run when selected, best first. */
+	public static List<Choice> choices(Meter m, ToDoubleFunction<String> price, double multiplier, double perRun) {
+		List<Choice> out = new ArrayList<>();
+		m.items.forEach((name, i) -> {
+			if (i.required <= 0) return;
+			double odds = Math.min(1, i.odds * multiplier);
+			double rate = selectedRate(odds, i.required / perRun);
+			out.add(new Choice(name, i, i.profit(price), (rate - odds) * i.profit(price), 1 / rate));
+		});
+		out.sort(java.util.Comparator.comparingDouble(Choice::extra).reversed());
+		return out;
+	}
+
+	/** Average coins per run in the long run with {@code selected} on the meter. */
+	public static double average(Meter m, String selected, ToDoubleFunction<String> price, double multiplier, double perRun) {
+		double sum = 0;
+		for (Map.Entry<String, Item> e : m.items.entrySet()) {
+			Item i = e.getValue();
+			double odds = Math.min(1, i.odds * multiplier);
+			if (e.getKey().equals(selected) && i.required > 0) odds = selectedRate(odds, i.required / perRun);
+			sum += odds * i.profit(price);
+		}
+		return sum;
+	}
+
+	/** Adds the score of a finished run to the item selected for that floor. */
+	public static void addScore(String floor, double score) {
+		Meter m = data.meters.get(dungeonKey(floor));
+		if (m == null || m.selected.isEmpty()) return;
+		m.stored += score;
+		save();
+	}
+
+	/** A drop that was selected empties its meter. */
+	public static void dropped(String key, String id) {
+		Meter m = data.meters.get(key);
+		if (m == null || m.selected.isEmpty() || !ItemNames.id(m.selected).equals(id)) return;
+		m.stored = 0;
 		save();
 	}
 
@@ -125,22 +241,18 @@ public final class RngMeters {
 		return new Read(odds, required, stored, selected);
 	}
 
-	/** The chance right now, with the meter bonus: up to three times the base chance as the meter fills. */
+	/** The chance right now, with the meter bonus: up to three times the base chance as the meter fills, certain when it is full. */
 	public static double boosted(Item i, Meter m, String name) {
 		if (!name.equals(m.selected) || i.required <= 0) return i.odds;
-		return Math.min(1, i.odds * (1 + 2 * Math.min(1, m.stored / i.required)));
+		if (m.stored >= i.required) return 1;
+		return Math.min(1, i.odds * (1 + 2 * m.stored / i.required));
 	}
 
-	/** Average coins per run from the drops on this meter. */
+	/** Average coins of the next run, with the meter as full as it is now. */
 	public static double value(Meter m, ToDoubleFunction<String> price, double multiplier) {
 		double sum = 0;
-		for (Map.Entry<String, Item> e : m.items.entrySet()) sum += Math.min(1, boosted(e.getValue(), m, e.getKey()) * multiplier) * price.applyAsDouble(e.getValue().id);
+		for (Map.Entry<String, Item> e : m.items.entrySet()) sum += Math.min(1, boosted(e.getValue(), m, e.getKey()) * multiplier) * e.getValue().profit(price);
 		return sum;
-	}
-
-	public static double value(String key, double multiplier) {
-		Meter m = get(key);
-		return m == null ? 0 : value(m, Prices::sell, multiplier);
 	}
 
 	static String floor(Menus.View v) {
@@ -161,6 +273,7 @@ public final class RngMeters {
 		if (!t.matches()) return;
 		String name = t.group(3).trim();
 		if (name.isEmpty() || name.equals("Slayer")) return;
+		if (name.equals("Catacombs")) floors(v);
 		// The floor list itself has no drops on it, but clicking a floor opens a menu with the same title.
 		String key = name;
 		if (name.startsWith("Catacombs") || name.matches("[FM][1-7].*|.*\\([FM][1-7]\\).*")) {
@@ -224,6 +337,30 @@ public final class RngMeters {
 		save();
 	}
 
+	/** The floor overview names the selected drop of every floor. */
+	private static void floors(Menus.View v) {
+		for (Menus.Entry e : v.items()) {
+			String floor = "";
+			String selected = "";
+			double stored = 0;
+			List<String> lines = new ArrayList<>(e.lore().stream().map(Txt::clean).toList());
+			lines.add(0, Txt.clean(e.name()));
+			for (int i = 0; i < lines.size(); i++) {
+				String l = lines.get(i);
+				Matcher f = PLACE.matcher(l);
+				if (f.find()) floor = (lines.stream().anyMatch(x -> x.contains("Master")) ? "M" : "F") + Txt.fromRoman(f.group(1));
+				if (l.startsWith("Selected Drop") && i + 1 < lines.size()) selected = l.length() > 15 ? l.substring(14).trim() : lines.get(i + 1);
+				Matcher p = PROGRESS.matcher(l);
+				if (p.find()) stored = Txt.num(p.group(1));
+			}
+			if (floor.isEmpty() || selected.isEmpty()) continue;
+			Meter m = data.meters.computeIfAbsent(dungeonKey(floor), k -> new Meter());
+			m.selected = selected;
+			m.stored = stored;
+			save();
+		}
+	}
+
 	private static String itemName(Menus.Entry e) {
 		String n = Txt.clean(e.name());
 		if (!n.equals("Enchanted Book") || e.lore().isEmpty()) return n;
@@ -241,14 +378,25 @@ public final class RngMeters {
 		return id.equals("ENCHANTED_BOOK") ? "" : id;
 	}
 
-	/** Chat after each slayer boss: "RNG Meter - 12,000 Stored XP". */
+	/** Chat when an item is selected, and after each slayer boss: "RNG Meter - 12,000 Stored XP". */
 	public static void onChat(String text, String slayerBoss) {
+		Matcher set = SET.matcher(text);
+		if (set.matches()) {
+			Matcher f = FLOOR.matcher(set.group(1));
+			String key = set.group(1).trim();
+			if (f.find()) {
+				key = dungeonKey(f.group(1) != null ? f.group(1) : f.group(2));
+			} else if (key.startsWith("Catacombs")) {
+				if (lastFloor.isEmpty()) return;
+				key = dungeonKey(lastFloor);
+			}
+			data.meters.computeIfAbsent(key, k -> new Meter()).selected = set.group(2).trim();
+			save();
+			return;
+		}
 		Matcher m = STORED.matcher(text);
 		if (!m.find() || slayerBoss == null) return;
-		Meter meter = get(slayerBoss);
-		if (meter != null) {
-			meter.stored = Txt.num(m.group(1));
-			save();
-		}
+		data.meters.computeIfAbsent(slayerBoss, k -> new Meter()).stored = Txt.num(m.group(1));
+		save();
 	}
 }

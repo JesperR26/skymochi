@@ -32,6 +32,9 @@ public class Session {
 	public int kills;
 	public double coins;
 	public double costs;
+	/** Chest keys and Kismet Feathers used, already part of {@link #costs}. */
+	public int keys;
+	public int kismets;
 	public Map<String, Integer> items = new LinkedHashMap<>();
 	public Map<String, Double> xp = new LinkedHashMap<>();
 	public List<Drop> drops = new ArrayList<>();

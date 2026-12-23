@@ -1,11 +1,11 @@
-# Skymochi
+# SkyMochi
 
 A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It started as Loadout Swapper 1.1.0 and still does what that mod did, minus the damage optimizer.
 
 ## Install
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
-2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. Skymochi replaces it, and the game refuses to start with both.
+2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
 3. Put `skymochi-2.0.0.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.

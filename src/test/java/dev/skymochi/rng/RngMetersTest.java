@@ -3,6 +3,8 @@ package dev.skymochi.rng;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.skymochi.drops.SlayerData;
+import dev.skymochi.dungeon.DungeonDrops;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +37,47 @@ class RngMetersTest {
 		m.stored = 500;
 		assertEquals(20_000, RngMeters.value(m, x -> 1e6, 1), 1e-6);
 		m.stored = 5000;
-		assertEquals(30_000, RngMeters.value(m, x -> 1e6, 1), 1e-6);
+		assertEquals(1e6, RngMeters.value(m, x -> 1e6, 1), 1e-6, "a full meter is certain");
+	}
+
+	@Test
+	void theLongRunRateMatchesPlayingItOut() {
+		double odds = 0.002;
+		int fill = 400;
+		var random = new java.util.Random(7);
+		long runs = 0;
+		int drops = 40_000;
+		for (int d = 0; d < drops; d++) {
+			for (int i = 0; ; i++) {
+				runs++;
+				if (i >= fill || random.nextDouble() < odds * (1 + 2.0 * i / fill)) break;
+			}
+		}
+		double played = drops / (double) runs;
+		assertEquals(played, RngMeters.selectedRate(odds, fill), played * 0.02);
+		assertEquals(1.0 / 401, RngMeters.selectedRate(0, 400), 1e-9, "without any chance only the full meter counts");
+	}
+
+	@Test
+	void everyFloorKnowsItsDrops() {
+		for (String f : DungeonDrops.floorNames()) assertTrue(RngMeters.dungeon(f).items.size() == DungeonDrops.of(f).size() && DungeonDrops.of(f).size() >= 13, f);
+		assertEquals(14, DungeonDrops.floorNames().size());
+		assertEquals(0.0013, RngMeters.dungeon("M7").items.get("Necron's Handle").odds, 0.0001);
+	}
+
+	@Test
+	void ranksByProfitAfterTheChestCost() {
+		var prices = java.util.Map.of("NECRON_HANDLE", 500e6, "WITHER_SHIELD_SCROLL", 40e6, "RECOMBOBULATOR_3000", 8e6);
+		var best = RngMeters.choices(RngMeters.dungeon("M7"), id -> prices.getOrDefault(id, 0.0), 1, DungeonDrops.S_PLUS);
+		assertEquals("Necron's Handle", best.getFirst().name());
+		assertEquals(400e6, best.getFirst().profit(), 1);
+		assertTrue(best.stream().filter(c -> c.name().equals("Wither Shield")).allMatch(c -> c.profit() == 0), "sells for less than the chest asks");
+	}
+
+	@Test
+	void slayerDropsAreOnTheMeter() {
+		var core = RngMeters.slayer(SlayerData.find("Voidgloom Seraph", 4)).items.get("Judgement Core");
+		assertEquals(666_666, core.required);
+		assertTrue(RngMeters.slayer(SlayerData.find("Sven Packmaster", 5)).items.containsKey("Plasma Nucleus"));
 	}
 }

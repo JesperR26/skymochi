@@ -1,15 +1,36 @@
 package dev.skymochi.gui.tabs;
 
 import dev.skymochi.gui.Tab;
+import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 
 public final class Tabs {
 	private Tabs() {
 	}
 
+	/** One entry of the sidebar with the pages under it. */
+	public record Group(String name, Item icon, List<Tab> tabs) {
+	}
+
+	public static List<Group> groups() {
+		return List.of(
+			new Group("Overview", Items.CLOCK, List.of(new SessionTab(), new GoalsTab())),
+			new Group("Combat", Items.IRON_SWORD, List.of(new CombatTabs.Slayers(), new OverdueTab(), new CombatTabs.Dungeons(), new CrimsonTab())),
+			new Group("Gathering", Items.DIAMOND_PICKAXE, List.of(new MiningTab(), new FishingTab(), new SafariTab())),
+			new Group("Progress", Items.EXPERIENCE_BOTTLE, List.of(new SkillsTab(), new PetsTab(), new BoardsTab())),
+			new Group("Gear", Items.NETHERITE_CHESTPLATE, List.of(new LoadoutTabs.Loadouts(), new LoadoutTabs.Armor(), new LookTabs.Zoom())),
+			new Group("Look", Items.PAINTING, List.of(new LookTabs.Panels(), new LookTabs.Appearance())));
+	}
+
+	public static List<Tab> all(List<Group> groups) {
+		List<Tab> out = new ArrayList<>();
+		for (Group g : groups) out.addAll(g.tabs());
+		return out;
+	}
+
 	public static List<Tab> all() {
-		return List.of(new SessionTab(), new LoadoutTabs.Loadouts(), new LoadoutTabs.Armor(), new LoadoutTabs.Overdue(), new CombatTabs.Slayers(), new CombatTabs.Dungeons(),
-			new MiningTab(), new SkillsTab(), new PetsTab(), new GoalsTab(), new BoardsTab(), new CrimsonTab(), new SafariTab(), new FishingTab(), new LookTabs.Zoom(),
-			new LookTabs.Panels(), new LookTabs.Appearance());
+		return all(groups());
 	}
 }

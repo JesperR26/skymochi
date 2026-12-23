@@ -21,13 +21,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import net.minecraft.client.Minecraft;
-import net.minecraft.world.item.Items;
 
 final class MiningTab extends Tab {
 	private static int block = MiningBlock.JASPER.ordinal();
 
 	MiningTab() {
-		super("Mining", "Tick thresholds, mineshafts, nucleus runs and Bal", Items.DIAMOND_PICKAXE);
+		super("Mining", "Tick thresholds, mineshafts, nucleus runs and Bal");
 	}
 
 	private static List<InfoLine> thresholds() {
@@ -90,7 +89,7 @@ final class MiningTab extends Tab {
 
 		rows.add(Parts.section("Tick thresholds"));
 		List<String> blocks = Arrays.stream(MiningBlock.values()).map(b -> b.label).toList();
-		rows.add(new Rows.Cycle("Block", null, () -> blocks, () -> block, v -> block = v));
+		rows.add(new Rows.Dropdown("Block", null, () -> blocks, () -> block, v -> block = v));
 		rows.add(new Rows.Info(MiningTab::thresholds));
 		rows.add(new Rows.Toggle("Panel while mining", "Your ticks on the block you look at and what the next step needs", () -> c.ticksHud, v -> c.ticksHud = v));
 		rows.add(new Rows.Toggle("Read speed from tab list", "Needs the Stats widget with Mining Speed, set up with /tab", () -> c.autoSpeed, v -> c.autoSpeed = v));
@@ -106,15 +105,15 @@ final class MiningTab extends Tab {
 		rows.add(new Rows.Chips("Gemstones worth mining", null, Shaft.typeNames(), same, c.shaftTypes, Config::save));
 		rows.add(new Rows.Chips("Corpses worth looting", null, Shaft.CORPSES, same, c.shaftCorpses, Config::save));
 		rows.add(new Rows.Slider("Or at least this many corpses", null, 1, 8, 1, () -> c.minCorpses, v -> c.minCorpses = v, v -> v > 7 ? "off" : "" + v));
-		rows.add(new Rows.Cycle("Rule", null, () -> List.of("Gemstone or corpses", "Gemstone and corpses"), () -> c.shaftRule, v -> c.shaftRule = v));
+		rows.add(new Rows.Dropdown("Rule", null, () -> List.of("Gemstone or corpses", "Gemstone and corpses"), () -> c.shaftRule, v -> c.shaftRule = v));
 		rows.add(new Rows.Toggle("Crystal shafts always count", null, () -> c.crystalAlwaysWorth, v -> c.crystalAlwaysWorth = v));
 		rows.add(new Rows.Info(MiningTab::shaftStats));
 		rows.add(new Rows.Button("Reset shaft statistics", null, "Reset", Mineshafts::resetStats));
 
 		rows.add(Parts.section("Campfires"));
 		rows.add(new Rows.Toggle("Campfire reminders", "Tells you when your cold reaches the next campfire", () -> c.campfire, v -> c.campfire = v));
-		rows.add(new Rows.Cycle("In", null, () -> List.of("Jasper and crystal shafts", "Every shaft"), () -> c.campfireScope, v -> c.campfireScope = v));
-		rows.add(new Rows.Cycle("Count", null, () -> List.of("Corpses you opened", "Corpses in the shaft"), () -> c.campfireCount, v -> c.campfireCount = v));
+		rows.add(new Rows.Dropdown("In", null, () -> List.of("Jasper and crystal shafts", "Every shaft"), () -> c.campfireScope, v -> c.campfireScope = v));
+		rows.add(new Rows.Dropdown("Count", null, () -> List.of("Corpses you opened", "Corpses in the shaft"), () -> c.campfireCount, v -> c.campfireCount = v));
 		rows.add(new Rows.Text("1 or 2 corpses", "Cold values, split by commas", "50", 90, () -> c.campfire12, v -> c.campfire12 = v));
 		rows.add(new Rows.Text("3 corpses", null, "40, 60", 90, () -> c.campfire3, v -> c.campfire3 = v));
 		rows.add(new Rows.Text("4 or more corpses", null, "30, 50, 70", 90, () -> c.campfire4, v -> c.campfire4 = v));
