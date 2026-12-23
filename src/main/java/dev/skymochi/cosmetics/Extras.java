@@ -364,7 +364,7 @@ public final class Extras {
 				float[][] corners = {{0, top, 0, 0}, {0, top + size / 16, 0, 1}, {side, top + size / 16, 1, 1}, {side, top, 1, 0}};
 				// The same way round on both sides, or one wing would be lit from below.
 				for (int k = 0; k < 4; k++) {
-					float[] c = corners[s > 0 ? k : 3 - k];
+					float[] c = corners[s < 0 ? k : 3 - k];
 					buffer.addVertex(own.last(), c[0], c[1], 0).setColor(0xFF000000 | color).setUv(c[2], c[3]).setOverlay(OverlayTexture.NO_OVERLAY)
 						.setLight(clear ? LightCoordsUtil.FULL_BRIGHT : light).setNormal(own.last(), 0, -1, 0);
 				}

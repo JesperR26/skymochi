@@ -25,7 +25,7 @@ public class AvatarRendererMixin {
 		float height = o.height / 100.0F;
 		float width = o.width / 100.0F;
 		// Upside down the model hangs from its feet, so a small one has to come down to reach the ground.
-		if (state.isUpsideDown) poseStack.translate(0, state.boundingBoxHeight / state.scale * (1 - height) / 0.9375F, 0);
+		if (state.isUpsideDown) poseStack.translate(0, state.boundingBoxHeight / state.scale * (height - 1) / 0.9375F, 0);
 		poseStack.scale(width, height, width);
 	}
 }

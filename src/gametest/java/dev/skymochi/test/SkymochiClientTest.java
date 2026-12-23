@@ -601,7 +601,28 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			c.takeScreenshot("wear-" + hat.toLowerCase(Locale.ROOT).replace(' ', '-'));
 		}
 		c.setScreen(() -> null);
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+		for (int height : List.of(50, 100, 150)) {
+			c.runOnClient(mc -> {
+				Config.get().cosmetics.own = outfit(o -> {
+					o.cape = "sky";
+					o.upsideDown = true;
+					o.height = height;
+				});
+			});
+			c.waitTicks(20);
+			c.takeScreenshot("flipped-" + height);
+		}
+		c.runOnClient(mc -> Config.get().cosmetics.own = outfit(o -> {
+			o.cape = "sky";
+			o.height = 150;
+			o.width = 60;
+			o.head = 60;
+		}));
+		c.waitTicks(20);
+		c.takeScreenshot("tall");
 		c.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
 			Config.get().cosmetics.own = new Outfit();
 			Config.get().cosmetics.server = "";
 			mc.level.removeEntity(90_000, net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
