@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.ModifyVariable;
 public class ChatComponentMixin {
 	@ModifyVariable(method = "addMessage", at = @At("HEAD"), argsOnly = true)
 	private Component skymochi$names(Component contents) {
-		return Names.apply(contents);
+		return Names.apply(contents, Names.Place.CHAT);
 	}
 }

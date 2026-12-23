@@ -7,11 +7,13 @@ import dev.skymochi.config.Config;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.cosmetics.Extras;
+import dev.skymochi.cosmetics.Names;
 import dev.skymochi.cosmetics.Outfit;
 import dev.skymochi.cosmetics.Sharing;
 import dev.skymochi.drops.DropTracker;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.TrophyLog;
+import dev.skymochi.gui.Backgrounds;
 import dev.skymochi.gui.MainScreen;
 import dev.skymochi.gui.Rows;
 import dev.skymochi.gui.Tab;
@@ -111,10 +113,13 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				tab("Area: The End", " Mining Speed: ⸕2,431", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
 				sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,000,000");
 				tabs();
+				search();
 				clicks();
+				ownCape();
 				dropdowns();
 				leaderboard();
 				picture();
+				presets();
 				looks();
 				if (Boolean.getBoolean("skymochi.test.online")) online();
 			}
@@ -462,7 +467,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		Outfit big = outfit(o -> {
 			o.cape = "black_hole";
 			o.name = "Biggest Fan";
-			o.nameStyle = 2;
+			o.nameColors = List.of(0xFF7AA8, 0x7AD7FF);
 			o.wings = "Butterfly";
 			o.wingsColor = 0x3FA2FF;
 			o.hat = "Crown";
@@ -501,7 +506,8 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			Outfit own = Config.get().cosmetics.own;
 			own.cape = "portal";
 			own.name = "Mochi King";
-			own.nameStyle = 4;
+			Names.PRESETS.getFirst().apply(own);
+			own.letterColors = List.of(-1, -1, 0xFFFFFF);
 			own.badge = "★";
 			try {
 				Map<UUID, PlayerInfo> known = (Map<UUID, PlayerInfo>) field(ClientPacketListener.class, "playerInfoMap").get(mc.getConnection());
@@ -526,7 +532,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		});
 		c.waitTicks(50);
 		shot("cape-portal");
-		for (String cape : List.of("gateway", "void_tunnel", "lava", "hologram")) {
+		for (String cape : List.of("wasbever", "gateway", "void_tunnel", "lava", "hologram")) {
 			c.runOnClient(mc -> Config.get().cosmetics.own.cape = cape);
 			c.waitTicks(20);
 			shot("cape-" + cape);
@@ -679,13 +685,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 	private void clickRow(String label, int fromRight) {
 		double[] at = c.computeOnClient(mc -> {
 			MainScreen s = (MainScreen) mc.gui.screen();
-			float top = 0;
 			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", s)) {
-				if (label.equals(peek(Rows.Row.class, "label", row))) {
-					poke(MainScreen.class, "scrollTarget", s, Math.max(0, top - 60));
-					return new double[]{0};
-				}
-				top += row.height();
+				if (!label.equals(peek(Rows.Row.class, "label", row))) continue;
+				float top = (int) peek(Rows.Row.class, "y", row) - (int) peek(MainScreen.class, "py", s) - 38 + (float) peek(MainScreen.class, "scroll", s);
+				poke(MainScreen.class, "scrollTarget", s, Math.max(0, top - 60));
+				return new double[]{0};
 			}
 			return null;
 		});
@@ -753,6 +757,70 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> Config.get().crimson.fromTier == 1 && Config.get().crimson.fromStars == 3), "the held helmet is read");
 	}
 
+	private void search() {
+		c.setScreen(() -> new MainScreen(null, "Home"));
+		c.waitTicks(10);
+		c.getInput().typeChars("magic find");
+		c.waitTicks(10);
+		shot("search");
+		List<String> found = c.computeOnClient(mc -> labels());
+		check(found.contains("Count Magic Find") && !found.contains("Swap key"), "typing searches the settings: " + found);
+		boolean before = c.computeOnClient(mc -> Config.get().slayer.countMagicFind);
+		clickRow("Count Magic Find", 20);
+		check(c.computeOnClient(mc -> Config.get().slayer.countMagicFind) != before, "a found setting works right there");
+		// The arrow behind the name brings it back.
+		double[] at = c.computeOnClient(mc -> {
+			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", mc.gui.screen())) {
+				if (!"Count Magic Find".equals(peek(Rows.Row.class, "label", row))) continue;
+				double scale = mc.getWindow().getGuiScale();
+				return new double[]{((int) peek(Rows.Row.class, "x", row) + 15 + Theme.width("Count Magic Find")) * scale, ((int) peek(Rows.Row.class, "y", row) + 10) * scale};
+			}
+			return null;
+		});
+		c.getInput().setCursorPos(at[0], at[1]);
+		c.waitTicks(4);
+		shot("search-changed");
+		click(at[0], at[1]);
+		check(c.computeOnClient(mc -> Config.get().slayer.countMagicFind) == before, "the arrow puts a setting back to normal");
+		c.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+		c.waitTicks(4);
+		check(c.computeOnClient(mc -> mc.gui.screen() instanceof MainScreen), "Esc first clears the search");
+		c.setScreen(() -> new MainScreen(null, "Pets"));
+		c.waitTicks(10);
+		check(!c.computeOnClient(mc -> labels()).contains("Taming level"), "advanced settings start folded");
+		clickRow("PET GROWTH", 60);
+		check(c.computeOnClient(mc -> labels()).contains("Taming level"), "a heading unfolds");
+		shot("unfolded");
+		clickRow("PET GROWTH", 60);
+	}
+
+	private static List<String> labels() {
+		return ((List<Rows.Row>) peek(MainScreen.class, "rows", net.minecraft.client.Minecraft.getInstance().gui.screen())).stream().map(r -> (String) peek(Rows.Row.class, "label", r)).toList();
+	}
+
+	private void ownCape() {
+		java.nio.file.Path file = c.takeScreenshot("cape-source");
+		c.setScreen(() -> new MainScreen(null, "Capes"));
+		c.waitTicks(4);
+		c.runOnClient(mc -> ((MainScreen) mc.gui.screen()).onFilesDrop(List.of(file)));
+		c.waitTicks(30);
+		shot("own-cape");
+		Outfit own = c.computeOnClient(mc -> Config.get().cosmetics.own.copy());
+		check(own.cape.equals("picture") && own.picture.length() == 64, "a dropped picture becomes your cape");
+		c.runOnClient(mc -> Config.get().cosmetics.own = new Outfit());
+		c.setScreen(() -> new MainScreen(null, "Name"));
+		c.waitTicks(10);
+		clickRow("Colors", 200);
+		check(c.computeOnClient(mc -> Config.get().cosmetics.own.nameColors.size()) <= 1, "colors start empty");
+		c.runOnClient(mc -> {
+			Names.PRESETS.getFirst().apply(Config.get().cosmetics.own);
+			((MainScreen) mc.gui.screen()).refresh();
+		});
+		c.waitTicks(4);
+		shot("name-colors");
+		c.runOnClient(mc -> Config.get().cosmetics.own = new Outfit());
+	}
+
 	private void leaderboard() throws ReflectiveOperationException {
 		c.runOnClient(mc -> {
 			Config.get().boards.elite = true;
@@ -775,8 +843,18 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		java.nio.file.Path file = c.takeScreenshot("background-source");
 		c.setScreen(() -> new MainScreen(null, "Appearance"));
 		c.runOnClient(mc -> ((MainScreen) mc.gui.screen()).onFilesDrop(List.of(file)));
+		c.waitTicks(20);
 		shot("picture-background");
 		check(c.computeOnClient(mc -> Theme.look().background) == 2, "a dropped picture becomes the background");
+	}
+
+	private void presets() {
+		for (String name : List.of("preset:wasbever", "preset:aurora", "preset:mountains")) {
+			c.runOnClient(mc -> Backgrounds.select(name));
+			c.setScreen(() -> new MainScreen(null, name.endsWith("r") ? "Home" : "Appearance"));
+			c.waitTicks(20);
+			shot("background-" + name.substring(7));
+		}
 	}
 
 	/** Only on request, because it needs the internet. */

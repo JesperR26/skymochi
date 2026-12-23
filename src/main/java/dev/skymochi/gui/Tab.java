@@ -1,5 +1,6 @@
 package dev.skymochi.gui;
 
+import java.nio.file.Path;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 
@@ -24,6 +25,11 @@ public abstract class Tab {
 	}
 
 	public void dragSide(double dx) {
+	}
+
+	/** Takes a file that was dropped on the menu. Returns false when it is of no use. */
+	public boolean dropped(Path file) {
+		return Backgrounds.use(file);
 	}
 
 	/** Called when the page is opened, for tabs that load something. */

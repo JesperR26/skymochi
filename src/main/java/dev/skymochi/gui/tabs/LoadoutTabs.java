@@ -21,9 +21,9 @@ final class LoadoutTabs {
 		public void build(List<Rows.Row> rows, MainScreen screen) {
 			Config c = Config.get();
 			rows.add(new Rows.Toggle("Enabled", "Turns the swap key on or off", () -> c.enabled, v -> c.enabled = v));
-			rows.add(new Rows.KeyBind("Swap key", "Click, then press a key or mouse button. Esc clears it", () -> c.swapKey, v -> c.swapKey = v));
-			rows.add(new Rows.Slider("Set 1", "First loadout of the pair", 1, Config.MAX_LOADOUT, 1, () -> c.setA, v -> c.setA = v, v -> "Loadout " + v));
-			rows.add(new Rows.Slider("Set 2", "Second loadout of the pair", 1, Config.MAX_LOADOUT, 1, () -> c.setB, v -> c.setB = v, v -> "Loadout " + v));
+			rows.add(new Rows.KeyBind("Swap key", "Click, then press a key or mouse button", () -> c.swapKey, v -> c.swapKey = v));
+			rows.add(new Rows.Slider("First", null, 1, Config.MAX_LOADOUT, 1, () -> c.setA, v -> c.setA = v, v -> "Loadout " + v));
+			rows.add(new Rows.Slider("Second", null, 1, Config.MAX_LOADOUT, 1, () -> c.setB, v -> c.setB = v, v -> "Loadout " + v));
 			rows.add(Parts.section("Timing"));
 			rows.add(new Rows.Slider("Ping", "Wait before clicking and before closing. Raise it if swaps fail", 0, 600, 5, () -> c.ping, v -> c.ping = v, v -> v + " ms"));
 			rows.add(new Rows.Slider("Give up after", "How long to wait for the menu", 500, 10000, 250, () -> c.timeout, v -> c.timeout = v, v -> v / 1000.0 + "s"));

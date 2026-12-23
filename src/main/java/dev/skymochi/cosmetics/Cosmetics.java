@@ -54,6 +54,7 @@ public final class Cosmetics {
 		Names.tick(mc);
 		Sharing.tick(mc);
 		CapeArt.tick();
+		OwnCapes.prepare();
 		if (mc.level == null) {
 			CLOTHS.clear();
 			return;
@@ -76,13 +77,14 @@ public final class Cosmetics {
 	public static void extract(Avatar entity, AvatarRenderState state, float partialTicks) {
 		Wearer wearer = (Wearer) state;
 		wearer.skymochi$wear(null);
-		state.nameTag = Names.apply(state.nameTag);
+		state.nameTag = Names.apply(state.nameTag, Names.Place.ABOVE_HEAD);
 		Outfit o = of(entity.getUUID());
 		if (o == null) return;
 		float[] cape = null;
-		if (!o.cape.isEmpty()) {
+		// Without a picture yet, the normal cape stays.
+		if (!o.cape.isEmpty() && (!o.cape.equals(OwnCapes.ID) || CapeArt.of(o, o == Config.get().cosmetics.own) != null)) {
 			Cloth cloth = CLOTHS.get(entity.getUUID());
-			cape = cloth == null ? Cloth.still(state.isCrouching) : cloth.shape(state, partialTicks);
+			cape = cloth == null ? Cloth.still(state.isCrouching) : cloth.shape(state.isCrouching, partialTicks);
 		}
 		wearer.skymochi$wear(new Worn(o, cape, !entity.onGround() && !state.isInWater));
 		if (!Config.get().cosmetics.bodies) return;

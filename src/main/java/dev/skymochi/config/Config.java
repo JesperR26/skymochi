@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
 import dev.skymochi.Skymochi;
 import dev.skymochi.cosmetics.Outfit;
+import dev.skymochi.cosmetics.OwnCapes;
 import dev.skymochi.drops.SlayerData;
 import java.io.IOException;
 import java.io.Reader;
@@ -240,15 +241,25 @@ public class Config {
 		/** Show what other players wear. */
 		public boolean others = true;
 		public boolean otherNames = true;
+		/** Capes others made from their own pictures. */
+		public boolean otherPictures = true;
+		public boolean nameAboveHead = true;
+		public boolean nameInList = true;
+		public boolean nameInChat = true;
 		/** Sizes and poses, for yourself and others. */
 		public boolean bodies = true;
 		public boolean share = true;
-		public int capeWeight = 100;
+		/** How far the cape leans when you move, in percent. */
+		public int capeMovement = 100;
 		public int capeWind = 100;
+		/** The picture in use as cape, and how every picture is laid on it. */
+		public String picture = "";
+		public Map<String, OwnCapes.Fit> pictures = new LinkedHashMap<>();
 		/** Another sharing server, or empty for the normal one. */
 		public String server = "";
 		/** What the server has, so it only hears about changes. */
 		public String sent = "";
+		public String sentPicture = "";
 	}
 
 	public static class Alerts {
@@ -266,6 +277,18 @@ public class Config {
 
 	public static Config get() {
 		return instance;
+	}
+
+	/** Lets the menu look at what everything is on a fresh install. Only for reading, on the game thread. */
+	public static void withDefaults(Runnable look) {
+		Config real = instance;
+		instance = new Config();
+		instance.clamp();
+		try {
+			look.run();
+		} finally {
+			instance = real;
+		}
 	}
 
 	public static Path dir() {
@@ -300,12 +323,32 @@ public class Config {
 			if (look != null && "Skymochi".equals(look.prefix)) look.prefix = "SkyMochi";
 			if (pets != null && "Combat".equals(pets.skill)) pets.skill = "";
 		}
-		version = 21;
+		version = 22;
+	}
+
+	/** Names had one of six styles with two colors before version 22. */
+	public static void upgradeName(JsonObject config) {
+		if (config == null || !config.has("cosmetics") || !config.get("cosmetics").isJsonObject()) return;
+		if (!(config.getAsJsonObject("cosmetics").get("own") instanceof JsonObject own) || !own.has("nameStyle")) return;
+		int style = own.get("nameStyle").getAsInt();
+		int first = own.has("nameColor1") ? own.get("nameColor1").getAsInt() : 0xFF7AA8;
+		int second = own.has("nameColor2") ? own.get("nameColor2").getAsInt() : 0x7AD7FF;
+		List<Integer> colors = switch (style) {
+			case 1 -> List.of(first);
+			case 2, 3 -> List.of(first, second);
+			case 4, 5 -> List.of(0xFF5A5A, 0xFFB03A, 0xFFF05A, 0x5AF078, 0x5AC8FF, 0xA97AFF);
+			default -> List.of();
+		};
+		own.add("nameColors", GSON.toJsonTree(colors));
+		own.addProperty("nameMotion", style == 3 || style == 5 ? 1 : 0);
+		own.remove("nameStyle");
 	}
 
 	private static Config read(Path file) {
 		try (Reader r = Files.newBufferedReader(file)) {
-			return GSON.fromJson(r, Config.class);
+			JsonObject o = GSON.fromJson(r, JsonObject.class);
+			upgradeName(o);
+			return GSON.fromJson(o, Config.class);
 		} catch (Exception e) {
 			Skymochi.LOGGER.warn("Could not read {}, using defaults", file, e);
 			return null;
@@ -418,7 +461,12 @@ public class Config {
 		cosmetics.own.clean();
 		if (cosmetics.server == null) cosmetics.server = "";
 		if (cosmetics.sent == null) cosmetics.sent = "";
-		cosmetics.capeWeight = Math.clamp(cosmetics.capeWeight, 20, 250);
+		if (cosmetics.sentPicture == null) cosmetics.sentPicture = "";
+		if (cosmetics.picture == null) cosmetics.picture = "";
+		if (cosmetics.pictures == null) cosmetics.pictures = new LinkedHashMap<>();
+		cosmetics.pictures.values().removeIf(f -> f == null);
+		cosmetics.pictures.values().forEach(OwnCapes.Fit::clamp);
+		cosmetics.capeMovement = Math.clamp(cosmetics.capeMovement, 0, 200);
 		cosmetics.capeWind = Math.clamp(cosmetics.capeWind, 0, 300);
 		if (alerts == null) alerts = new Alerts();
 		if (prices == null) prices = new Prices();

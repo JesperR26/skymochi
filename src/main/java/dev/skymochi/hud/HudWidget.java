@@ -32,6 +32,12 @@ public abstract class HudWidget {
 		p.scale = 1.0F;
 	}
 
+	/** Whether its place or size was changed. */
+	public boolean moved() {
+		HudPos p = pos();
+		return p.x != defaultX || p.y != defaultY || p.scale != 1.0F;
+	}
+
 	/** Whether there is anything to show at this moment. */
 	public abstract boolean active();
 

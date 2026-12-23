@@ -3,12 +3,17 @@ package dev.skymochi.cosmetics;
 import static dev.skymochi.cosmetics.Capes.Look.GATEWAY;
 import static dev.skymochi.cosmetics.Capes.Look.GLOWING;
 import static dev.skymochi.cosmetics.Capes.Look.PAINTED;
+import static dev.skymochi.cosmetics.Capes.Look.PICTURE;
 import static dev.skymochi.cosmetics.Capes.Look.PORTAL;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import dev.skymochi.Skymochi;
+import dev.skymochi.gui.Pictures;
+import dev.skymochi.gui.Pictures.Picture;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ExecutorService;
@@ -40,7 +45,12 @@ public final class CapeArt {
 		}
 	}
 
-	private record Done(String key, NativeImage image, int frames) {
+	private record Done(String key, NativeImage image, int frames, boolean smooth) {
+	}
+
+	/** Makes a picture, away from the game. */
+	interface Maker {
+		Picture make() throws IOException;
 	}
 
 	private static final Map<String, Texture> READY = new HashMap<>();
@@ -49,12 +59,81 @@ public final class CapeArt {
 	private static final Queue<String> ORDER = new ArrayDeque<>();
 	private static ExecutorService painter;
 	private static int made;
+	/** What the player wore a moment ago, shown until a new color or position is ready. */
+	private static Texture lastOwn;
+	private static String lastOwnCape = "";
 
 	private CapeArt() {
 	}
 
+	/** The texture of the cape someone wears, or null while there is none yet. */
+	public static Texture of(Outfit o, boolean own) {
+		Texture t;
+		if (!o.cape.equals(OwnCapes.ID)) t = get(Capes.get(o.cape), o.capeColor1, o.capeColor2);
+		else if (own) t = OwnCapes.texture(dev.skymochi.config.Config.get().cosmetics.picture);
+		else t = Sharing.picture(o.picture);
+		if (!own) return t;
+		if (t == null) return lastOwnCape.equals(o.cape) ? lastOwn : null;
+		lastOwn = t;
+		lastOwnCape = o.cape;
+		return t;
+	}
+
+	static Texture ready(String key) {
+		return READY.get(key);
+	}
+
+	/** A cape that is one still picture. */
+	static Texture picture(String key, Maker maker) {
+		Texture t = READY.get(key);
+		if (t != null || ASKED.putIfAbsent(key, true) != null) return t;
+		Pictures.later(() -> {
+			try {
+				finish(new Done(key, maker.make().toNative(), 1, true));
+			} catch (IOException | RuntimeException e) {
+				Skymochi.LOGGER.warn("Could not make cape {}: {}", key, e.toString());
+			}
+		});
+		return null;
+	}
+
+	private static void finish(Done d) {
+		synchronized (DONE) {
+			DONE.add(d);
+		}
+	}
+
+	/** Lets a picture be read again after it changed. */
+	static void forget(String start) {
+		ASKED.keySet().removeIf(k -> k.startsWith(start) && !READY.containsKey(k));
+		for (String key : List.copyOf(READY.keySet())) {
+			if (key.startsWith(start)) drop(key);
+		}
+	}
+
+	private static void drop(String key) {
+		ORDER.remove(key);
+		ASKED.remove(key);
+		Texture t = READY.remove(key);
+		if (t == null) return;
+		if (t == lastOwn) lastOwn = null;
+		Minecraft.getInstance().getTextureManager().release(t.id());
+	}
+
+	/** Paints a cape design in the shape of a window, for behind the menu. */
+	public static Picture wide(String cape, int w, int h) {
+		Paint paint = Capes.get(cape).paint();
+		int[] out = new int[w * h];
+		float scale = 1.6F / h;
+		for (int y = 0; y < h; y++) {
+			for (int x = 0; x < w; x++) out[y * w + x] = 0xFF000000 | paint.at(0.5F + (x - w / 2.0F) * scale, y * scale, 0, 0, 0);
+		}
+		return new Picture(w, h, out);
+	}
+
 	/** The texture of a cape, or null while it is still being painted. */
 	public static Texture get(Capes.Cape cape, int color1, int color2) {
+		if (cape.look() == Capes.Look.PICTURE) return picture(cape.id(), () -> Pictures.bundled(cape.id() + "_cape.png"));
 		String key = cape.id() + (cape.colors() > 0 ? "/" + color1 : "") + (cape.colors() > 1 ? "/" + color2 : "");
 		Texture t = READY.get(key);
 		if (t != null || ASKED.putIfAbsent(key, true) != null) return t;
@@ -73,9 +152,7 @@ public final class CapeArt {
 						for (int x = 0; x < W; x++) img.setPixel(x, f * H + y, pixel(cape, x, y, f, color1, color2));
 					}
 				}
-				synchronized (DONE) {
-					DONE.add(new Done(key, img, cape.frames()));
-				}
+				finish(new Done(key, img, cape.frames(), false));
 			} catch (RuntimeException e) {
 				Skymochi.LOGGER.warn("Could not paint cape {}", cape.id(), e);
 			}
@@ -96,15 +173,11 @@ public final class CapeArt {
 			}
 			if (d == null) return;
 			Identifier id = Identifier.fromNamespaceAndPath("skymochi", "cape/" + made++);
-			Minecraft.getInstance().getTextureManager().register(id, new DynamicTexture(() -> "SkyMochi cape " + d.key, d.image));
+			Minecraft.getInstance().getTextureManager().register(id, d.smooth ? new Pictures.Smooth("SkyMochi cape", d.image) : new DynamicTexture(() -> "SkyMochi cape " + d.key, d.image));
 			READY.put(d.key, new Texture(id, d.frames));
 			ORDER.add(d.key);
 			// Dragging through colors makes many textures, so the oldest ones go again.
-			if (ORDER.size() > KEEP) {
-				String old = ORDER.poll();
-				ASKED.remove(old);
-				Minecraft.getInstance().getTextureManager().release(READY.remove(old).id());
-			}
+			if (ORDER.size() > KEEP) drop(ORDER.peek());
 		}
 	}
 
@@ -287,7 +360,9 @@ public final class CapeArt {
 	}
 
 	static void register() {
-		String g = "Portals and space";
+		String g = "Memes";
+		Capes.add(g, "wasbever", "Mokerdikke Wasbever", PICTURE, 1, 0, (x, y, t, a, b) -> 0x8A7F86);
+		g = "Portals and space";
 		Capes.add(g, "portal", "Black Portal", PORTAL, FRAMES, 0, (x, y, t, a, b) -> portal(x, y, t, 0x04090D, 0x0D4A4A));
 		Capes.add(g, "gateway", "Gateway", GATEWAY, FRAMES, 0, (x, y, t, a, b) -> portal(x, y, t, 0x0B0718, 0x3B1C6B));
 		Capes.add(g, "black_hole", "Black Hole", GLOWING, FRAMES, 0, (x, y, t, a, b) -> blackHole(x, y, t, 0xFFB347, 0xC2321B));

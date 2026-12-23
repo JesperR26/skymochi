@@ -7,8 +7,11 @@ import dev.skymochi.gui.tabs.Tabs;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 import net.minecraft.client.Minecraft;
@@ -21,12 +24,16 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.glfw.GLFW;
 
 public class MainScreen extends Screen {
 	private static final int SIDEBAR = 122;
 	private static final int GROUP_H = 20;
 	private static final int TAB_H = 15;
 	private static final int HEAD = 38;
+	/** Where the list of pages starts, under the name and the search box. */
+	private static final int LIST = 50;
+	private static final int MAX_FOUND = 40;
 	private static int lastTab;
 
 	private final Screen parent;
@@ -35,6 +42,13 @@ public class MainScreen extends Screen {
 	private final List<Rows.Row> rows = new ArrayList<>();
 	private int tab;
 	private Rows.Row active;
+	/** What is in the search box. Anything in it replaces the page with matching settings. */
+	private String query = "";
+	private boolean searching;
+	private float caret;
+	private int found;
+	/** Until when typed letters are ignored, because the key was meant for something else. */
+	private long deafUntil = System.currentTimeMillis() + 100;
 	private float scroll;
 	private float scrollTarget;
 	private float tabScroll;
@@ -84,12 +98,21 @@ public class MainScreen extends Screen {
 	}
 
 	public void selectTab(int t) {
-		if (t == tab || t < 0 || t >= tabs.size()) return;
+		if (t < 0 || t >= tabs.size() || t == tab && query.isEmpty()) return;
 		tab = lastTab = t;
+		query = "";
+		searching = false;
 		REMEMBERED.put(group(t).name(), t);
 		scroll = scrollTarget = 0;
 		tabs.get(tab).opened();
 		buildTab();
+	}
+
+	/** Opens a page by its name. */
+	public void open(String name) {
+		for (int i = 0; i < tabs.size(); i++) {
+			if (tabs.get(i).name.equals(name)) selectTab(i);
+		}
 	}
 
 	/** Rebuilds the page after the current frame or click, keeping the scroll position. */
@@ -100,7 +123,100 @@ public class MainScreen extends Screen {
 	private void buildTab() {
 		rebuild = false;
 		rows.clear();
-		tabs.get(tab).build(rows, this);
+		if (query.isBlank()) {
+			String page = "";
+			boolean closed = false;
+			for (Rows.Row r : build(tabs.get(tab))) {
+				if (r instanceof Rows.Section s) {
+					page = tabs.get(tab).name + "/" + s.label;
+					closed = fold(s, page);
+				} else if (closed) {
+					continue;
+				}
+				rows.add(r);
+			}
+		} else {
+			search();
+		}
+	}
+
+	/** Fills in whether a section is closed, and what a click on it does. */
+	private boolean fold(Rows.Section s, String key) {
+		Set<String> flipped = Config.get().look.flippedSections;
+		s.closed = s.startsClosed != flipped.contains(key);
+		s.toggle = () -> {
+			if (!flipped.remove(key)) flipped.add(key);
+			refresh();
+		};
+		return s.closed;
+	}
+
+	/** The rows of a page. Building it a second time with a fresh config tells what every setting normally is. */
+	private List<Rows.Row> build(Tab t) {
+		List<Rows.Row> out = new ArrayList<>();
+		t.build(out, this);
+		Map<String, Object> normal = new HashMap<>();
+		Config.withDefaults(() -> {
+			List<Rows.Row> fresh = new ArrayList<>();
+			t.build(fresh, this);
+			keyed(fresh, (key, r) -> normal.put(key, r.setting()));
+		});
+		keyed(out, (key, r) -> r.standard(normal.get(key)));
+		return out;
+	}
+
+	private static void keyed(List<Rows.Row> rows, java.util.function.BiConsumer<String, Rows.Row> use) {
+		Set<String> seen = new HashSet<>();
+		String section = "";
+		for (Rows.Row r : rows) {
+			if (r instanceof Rows.Section) section = r.label;
+			String key = section + "/" + r.getClass().getSimpleName() + "/" + r.label;
+			while (!seen.add(key)) key += "+";
+			use.accept(key, r);
+		}
+	}
+
+	/** Lists the settings of every page that contain all typed words, with the page they are on as heading. */
+	private void search() {
+		String[] words = query.toLowerCase(Locale.ROOT).trim().split(" +");
+		found = 0;
+		for (Tab t : tabs) {
+			String path = group(tabs.indexOf(t)).name() + "  ›  " + t.name;
+			boolean pageMatches = matches(t.name + " " + t.subtitle, words);
+			List<Rows.Row> hits = new ArrayList<>();
+			String section = "";
+			for (Rows.Row r : build(t)) {
+				if (r instanceof Rows.Section) section = r.label;
+				if (r instanceof Rows.Section || r.label.isEmpty() || found >= MAX_FOUND) continue;
+				if (matches(r.label + " " + (r.desc == null ? "" : r.desc.get()) + " " + section + " " + path, words) && !(pageMatches && hits.size() >= 6)) {
+					hits.add(r);
+					found++;
+				}
+			}
+			if (hits.isEmpty() && !pageMatches) continue;
+			Rows.Section head = new Rows.Section(path);
+			head.link = true;
+			head.toggle = () -> open(t.name);
+			rows.add(head);
+			rows.addAll(hits);
+		}
+		if (rows.isEmpty()) rows.add(new Rows.Note("Nothing found. Try another word, for example \"color\", \"panel\" or \"key\"."));
+	}
+
+	private static boolean matches(String text, String[] words) {
+		String t = text.toLowerCase(Locale.ROOT);
+		for (String w : words) {
+			if (!t.contains(w)) return false;
+		}
+		return true;
+	}
+
+	private void type(String text) {
+		query = text;
+		searching = true;
+		scroll = scrollTarget = 0;
+		clearFocus(null);
+		buildTab();
 	}
 
 	private int contentX() {
@@ -113,7 +229,7 @@ public class MainScreen extends Screen {
 
 	/** Room the column on the right takes, with the gap in front of it. */
 	private int side() {
-		int w = tabs.get(tab).side();
+		int w = query.isBlank() ? tabs.get(tab).side() : 0;
 		return w == 0 ? 0 : w + 8;
 	}
 
@@ -126,17 +242,31 @@ public class MainScreen extends Screen {
 	}
 
 	private int tabsY() {
-		return py + 32;
+		return py + LIST;
 	}
 
 	private int tabsH() {
-		return ph - 32 - 18;
+		return ph - LIST - 18;
 	}
 
-	private int totalHeight() {
-		int h = 0;
-		for (Rows.Row r : rows) h += r.height();
-		return h;
+	/** Puts every row in its place, starting at {@code y}, and returns the height of them all. */
+	private int place(int x, int y, int w) {
+		int top = y;
+		for (int i = 0; i < rows.size(); i++) {
+			Rows.Row r = rows.get(i);
+			boolean pair = w >= 300 && r.isHalf() && i + 1 < rows.size() && rows.get(i + 1).isHalf();
+			if (pair) {
+				Rows.Row next = rows.get(++i);
+				int half = (w - 4) / 2;
+				r.place(x, y, half);
+				next.place(x + half + 4, y, w - half - 4);
+				y += Math.max(r.height(), next.height());
+			} else {
+				r.place(x, y, w);
+				y += r.height();
+			}
+		}
+		return y - top;
 	}
 
 	@Override
@@ -155,8 +285,7 @@ public class MainScreen extends Screen {
 
 		int cx = contentX();
 		int cw = contentW();
-		for (Rows.Row r : rows) r.w = cw - 6;
-		int total = totalHeight();
+		int total = place(cx, 0, cw - 6);
 		int maxScroll = Math.max(0, total - contentH());
 		scrollTarget = Math.clamp(scrollTarget, 0.0F, maxScroll);
 		scroll = Theme.approach(scroll, scrollTarget, 16, dt);
@@ -179,22 +308,21 @@ public class MainScreen extends Screen {
 		if (popup != null) mouseX = mouseY = -1000;
 		boolean overDone = mouseX >= dx && mouseX < dx + dw && mouseY >= dy && mouseY < dy + 16;
 		String path = group(tab).name() + "  ›  ";
-		Theme.text(g, path, cx, y0 + 10, l.muted);
-		Theme.text(g, t.name, cx + Theme.width(path), y0 + 10, l.text);
-		Theme.text(g, Theme.cut(t.subtitle, dx - cx - 8), cx, y0 + 22, l.subtext);
+		boolean results = !query.isBlank();
+		Theme.text(g, results ? "Search" : path, cx, y0 + 10, results ? l.text : l.muted);
+		if (!results) Theme.text(g, t.name, cx + Theme.width(path), y0 + 10, l.text);
+		String under = !results ? t.subtitle : found == 1 ? "1 setting. You can change it right here" : found + (found >= MAX_FOUND ? " or more" : "") + " settings. You can change them right here";
+		Theme.text(g, Theme.cut(under, dx - cx - 8), cx, y0 + 22, l.subtext);
 		Theme.panel(g, dx, dy, dw, 16, overDone ? l.accent : l.control);
 		Theme.centered(g, done, dx + dw / 2, dy + 4, overDone ? Theme.on(l.accent) : l.text);
 
 		int top = y0 + HEAD;
 		int bottom = top + contentH();
 		g.enableScissor(cx - 2, top, cx + cw + 2, bottom);
-		int yy = top - Math.round(scroll);
+		place(cx, top - Math.round(scroll), cw - 6);
 		boolean inside = mouseY >= top && mouseY < bottom;
 		for (Rows.Row r : rows) {
-			r.place(cx, yy, cw - 6);
-			int h = r.height();
-			if (yy + h >= top && yy <= bottom) r.draw(g, inside ? mouseX : -1, inside ? mouseY : -1, dt);
-			yy += h;
+			if (r.y + r.height() >= top && r.y <= bottom) r.draw(g, inside ? mouseX : -1, inside ? mouseY : -1, dt);
 		}
 		g.disableScissor();
 		if (maxScroll > 0) {
@@ -216,10 +344,11 @@ public class MainScreen extends Screen {
 	}
 
 	private void drawBackground(GuiGraphicsExtractor g, Look l, int y0) {
-		boolean image = l.background == 2 && Backgrounds.draw(g, l.image, px, y0, pw, ph, l.panel >>> 24);
+		boolean image = l.background == 2 && Backgrounds.draw(g, l.image, px, y0, pw, ph, SIDEBAR, l.panel >>> 24);
 		if (image) {
 			g.fill(px, y0, px + pw, y0 + ph, Theme.withAlpha(l.panel, (int) (l.imageDim * 2.55F)));
-			g.fill(px, y0, px + SIDEBAR, y0 + ph, Theme.withAlpha(l.sidebar, 150));
+			g.fill(px, y0, px + SIDEBAR, y0 + ph, Theme.withAlpha(l.sidebar, 170));
+			g.fill(px + SIDEBAR, y0, px + pw, y0 + HEAD - 3, Theme.withAlpha(l.sidebar, 150));
 		} else if (l.background == 1) {
 			int c = l.corners;
 			// Keep the corners cut by drawing the gradient in the same steps a flat panel uses.
@@ -241,7 +370,7 @@ public class MainScreen extends Screen {
 	private void drawSidebar(GuiGraphicsExtractor g, Look l, int y0, int mouseX, int mouseY, float dt) {
 		Theme.text(g, "Sky", px + 12, y0 + 11, l.text);
 		Theme.text(g, "Mochi", px + 12 + Theme.width("Sky"), y0 + 11, l.accent);
-		g.fill(px + 12, y0 + 23, px + 40, y0 + 24, l.accent2);
+		searchBox(g, l, y0, mouseX, mouseY, dt);
 
 		int all = groups.size() * GROUP_H + group(tab).tabs().size() * TAB_H + 4;
 		int maxTabScroll = Math.max(0, all - tabsH());
@@ -280,6 +409,29 @@ public class MainScreen extends Screen {
 			g.fill(px + SIDEBAR - 3, thumbY, px + SIDEBAR - 2, thumbY + thumb, l.muted);
 		}
 		Theme.text(g, "v" + Skymochi.version(), px + 12, y0 + ph - 13, l.muted);
+	}
+
+	private void searchBox(GuiGraphicsExtractor g, Look l, int y0, int mouseX, int mouseY, float dt) {
+		int x = px + 8;
+		int y = y0 + 27;
+		int w = SIDEBAR - 16;
+		boolean lit = searching || overSearch(mouseX, mouseY - (y0 - py));
+		Theme.panel(g, x, y, w, 16, lit ? l.cardHover : l.control);
+		if (searching) Theme.border(g, x, y, w, 16, l.accent);
+		caret = searching ? caret + dt : 0;
+		if (query.isEmpty() && !searching) {
+			Theme.text(g, "Search settings", x + 6, y + 4, l.muted);
+			return;
+		}
+		String shown = query;
+		while (shown.length() > 1 && Theme.width(shown) > w - 24) shown = shown.substring(1);
+		Theme.text(g, shown, x + 6, y + 4, l.text);
+		if (searching && caret % 1.0F < 0.5F) g.fill(x + 6 + Theme.width(shown), y + 3, x + 7 + Theme.width(shown), y + 13, l.text);
+		if (!query.isEmpty()) Theme.text(g, "×", x + w - 11, y + 4, l.subtext);
+	}
+
+	private boolean overSearch(double mx, double my) {
+		return mx >= px + 8 && mx < px + SIDEBAR - 8 && my >= py + 27 && my < py + 43;
 	}
 
 	private void icon(GuiGraphicsExtractor g, Item icon, int y, int fallback) {
@@ -358,6 +510,12 @@ public class MainScreen extends Screen {
 			onClose();
 			return true;
 		}
+		searching = overSearch(mx, my);
+		if (searching) {
+			clearFocus(null);
+			if (!query.isEmpty() && mx >= px + SIDEBAR - 22) type("");
+			return true;
+		}
 		int entry = entryAt(mx, my);
 		if (entry != -1) {
 			clearFocus(null);
@@ -376,7 +534,8 @@ public class MainScreen extends Screen {
 				if (r.isOver(mx, my)) {
 					clearFocus(r);
 					active = r;
-					r.click(mx, my, button);
+					if (!r.clickReset(mx, my)) r.click(mx, my, button);
+					else refresh();
 					return true;
 				}
 			}
@@ -416,7 +575,7 @@ public class MainScreen extends Screen {
 		} else if (mx < px + SIDEBAR) {
 			tabScrollTarget -= (float) scrollY * TAB_H;
 		} else {
-			scrollTarget -= (float) scrollY * 24;
+			scrollTarget -= (float) scrollY * 32;
 		}
 		return true;
 	}
@@ -428,9 +587,33 @@ public class MainScreen extends Screen {
 			return true;
 		}
 		for (Rows.Row r : new ArrayList<>(rows)) {
-			if (r.key(event)) return true;
+			if (r.key(event)) {
+				if (r instanceof Rows.KeyBind) deafUntil = System.currentTimeMillis() + 100;
+				return true;
+			}
 		}
-		return super.keyPressed(event);
+		boolean ctrl = (event.modifiers() & GLFW.GLFW_MOD_CONTROL) != 0;
+		switch (event.key()) {
+			case GLFW.GLFW_KEY_F -> {
+				if (ctrl) searching = true;
+			}
+			case GLFW.GLFW_KEY_BACKSPACE -> {
+				if (!query.isEmpty()) type(ctrl ? "" : query.substring(0, query.offsetByCodePoints(query.length(), -1)));
+			}
+			case GLFW.GLFW_KEY_ESCAPE -> {
+				if (query.isEmpty()) return super.keyPressed(event);
+				type("");
+				searching = false;
+			}
+			case GLFW.GLFW_KEY_PAGE_DOWN -> scrollTarget += contentH() * 0.9F;
+			case GLFW.GLFW_KEY_PAGE_UP -> scrollTarget -= contentH() * 0.9F;
+			case GLFW.GLFW_KEY_HOME -> scrollTarget = 0;
+			case GLFW.GLFW_KEY_END -> scrollTarget = Float.MAX_VALUE;
+			default -> {
+				return super.keyPressed(event);
+			}
+		}
+		return true;
 	}
 
 	@Override
@@ -442,14 +625,18 @@ public class MainScreen extends Screen {
 		for (Rows.Row r : new ArrayList<>(rows)) {
 			if (r.chr(event)) return true;
 		}
-		return super.charTyped(event);
+		// Typing anywhere starts a search.
+		String c = event.codepointAsString();
+		if (c.isBlank() && query.isEmpty() || query.length() >= 40 || System.currentTimeMillis() < deafUntil) return super.charTyped(event);
+		type(query + c);
+		return true;
 	}
 
-	/** Dropping a picture on the menu makes it the background. */
+	/** What a dropped picture is for depends on the page. */
 	@Override
 	public void onFilesDrop(List<Path> files) {
 		for (Path f : files) {
-			if (Backgrounds.use(f)) {
+			if (tabs.get(tab).dropped(f)) {
 				refresh();
 				return;
 			}

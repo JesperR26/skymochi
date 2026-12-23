@@ -61,11 +61,13 @@ final class OverdueTab extends Tab {
 	public void build(List<Rows.Row> rows, MainScreen screen) {
 		Config c = Config.get();
 		rows.add(new Rows.Info(OverdueTab::lines));
+		rows.add(Parts.section("On screen"));
 		rows.add(new Rows.Toggle("Show in session panel", "Overdue drops under your slayer profit", () -> c.session.showOverdue, v -> c.session.showOverdue = v));
 		rows.add(Parts.panel("overdue", "Show as its own panel", "For when you want the list on a different spot"));
 		rows.add(Parts.layout(screen));
-		rows.add(new Rows.Slider("Lines", "How many drops the separate panel lists", 1, 12, 1, () -> c.trackerLines, v -> c.trackerLines = v, v -> "" + v));
-		rows.add(new Rows.Dropdown("Order", null, () -> List.of("Rarest first", "Most overdue first"), () -> c.trackerSort, v -> c.trackerSort = v));
+		rows.add(new Rows.Slider("Lines", null, 1, 12, 1, () -> c.trackerLines, v -> c.trackerLines = v, v -> "" + v).half());
+		rows.add(new Rows.Dropdown("Order", null, () -> List.of("Rarest", "Most overdue"), () -> c.trackerSort, v -> c.trackerSort = v).half());
+		rows.add(Parts.section("Alert"));
 		rows.add(new Rows.Toggle("Alert", "Tells you once when a drop becomes unusually late", () -> c.overdueAlert, v -> c.overdueAlert = v));
 		rows.add(new Rows.Slider("Alert at", "Share of players who would have had the drop by now", 50, 99, 1, () -> c.overdueAlertPercent, v -> c.overdueAlertPercent = v,
 			v -> v + "%"));
@@ -84,7 +86,7 @@ final class OverdueTab extends Tab {
 		rows.add(new Rows.Dropdown("Boss", "Pick whose drops to show", () -> bosses, OverdueTab::shown, v -> {
 			boss = v;
 			screen.refresh();
-		}));
+		}).input());
 		Set<String> tracked = c.trackedDropsOrDefault();
 		for (Map.Entry<String, SlayerData.Drop> e : SlayerData.dropsFor(bosses.get(shown())).entrySet()) {
 			SlayerData.Drop d = e.getValue();

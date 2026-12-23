@@ -140,12 +140,12 @@ final class CrimsonTab extends Tab {
 	public void build(List<Rows.Row> rows, MainScreen screen) {
 		rows.add(new Rows.Button("Item in your hand", () -> message.isEmpty() ? "Fills in the piece, tier and stars" : message, () -> "Read", () -> read(screen)));
 		if (heldId.isEmpty()) {
-			rows.add(new Rows.Dropdown("Set", null, () -> CrimsonCalc.SETS, () -> c().set, v -> c().set = v));
-			rows.add(new Rows.Dropdown("Piece", null, () -> CrimsonCalc.PIECES, () -> c().piece, v -> c().piece = v));
+			rows.add(new Rows.Dropdown("Set", null, () -> CrimsonCalc.SETS, () -> c().set, v -> c().set = v).half().input());
+			rows.add(new Rows.Dropdown("Piece", null, () -> CrimsonCalc.PIECES, () -> c().piece, v -> c().piece = v).half().input());
 			rows.add(new Rows.Dropdown("From tier", null, () -> CrimsonCalc.TIERS, () -> c().fromTier, v -> {
 				c().fromTier = v;
 				fix();
-			}));
+			}).half().input());
 		} else {
 			rows.add(new Rows.Button(ItemNames.name(heldId), "Only stars for this item", "Back to armor", () -> {
 				heldId = "";
@@ -153,15 +153,15 @@ final class CrimsonTab extends Tab {
 				screen.refresh();
 			}));
 		}
-		rows.add(new Rows.Slider("From stars", null, 0, 15, 1, () -> c().fromStars, v -> c().fromStars = v, v -> "" + v));
 		if (heldId.isEmpty()) {
 			rows.add(new Rows.Dropdown("To tier", null, () -> CrimsonCalc.TIERS, () -> c().toTier, v -> {
 				c().toTier = v;
 				c().fromTier = Math.min(c().fromTier, v);
 				fix();
-			}));
+			}).half().input());
 		}
-		rows.add(new Rows.Slider("To stars", null, 0, 15, 1, () -> c().toStars, v -> c().toStars = Math.min(v, maxTo()), v -> "" + v));
+		rows.add(new Rows.Slider("From stars", null, 0, 15, 1, () -> c().fromStars, v -> c().fromStars = v, v -> "" + v).half().input());
+		rows.add(new Rows.Slider("To stars", null, 0, 15, 1, () -> c().toStars, v -> c().toStars = Math.min(v, maxTo()), v -> "" + v).half().input());
 		rows.add(Parts.section("You need"));
 		rows.add(new Rows.Info(CrimsonTab::lines));
 		if (heldId.isEmpty()) {
@@ -170,6 +170,6 @@ final class CrimsonTab extends Tab {
 			rows.add(new Rows.Info(CrimsonTab::steps));
 			rows.add(new Rows.Note("A piece needs 10 stars before it can go up a tier, and starts at 0 stars again after that."));
 		}
-		rows.add(Parts.prices());
+		rows.add(Parts.priceWarning());
 	}
 }

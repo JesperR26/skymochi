@@ -55,25 +55,28 @@ final class GoalsTab extends Tab {
 		for (int i = 0; i < c.list.size(); i++) {
 			int n = i;
 			Config.Goal g = c.list.get(i);
-			rows.add(Parts.section("Goal " + (i + 1)));
+			rows.add(Parts.section(g.name == null ? "Goal " + (i + 1) : g.name));
 			rows.add(new Rows.Info(() -> status(n)));
-			rows.add(new Rows.Number("Amount", null, "x", () -> g.amount, v -> g.amount = Math.max(1, (int) v)));
-			rows.add(new Rows.Number("Your own price", "0 uses the market price", "coins", () -> g.customPrice, v -> g.customPrice = v));
+			rows.add(new Rows.Number("Amount", null, "x", () -> g.amount, v -> g.amount = Math.max(1, (int) v)).input());
+			rows.add(new Rows.Number("Your own price", "0 uses the market price", "coins", () -> g.customPrice, v -> g.customPrice = v).input());
+			List<Rows.Action> actions = new ArrayList<>();
 			if (i > 0) {
-				rows.add(new Rows.Button("Save for this one first", null, "Move up", () -> {
+				actions.add(new Rows.Action("Save for this first", () -> {
 					c.list.remove(n);
 					c.list.add(n - 1, g);
 					screen.refresh();
 				}));
 			}
-			rows.add(new Rows.Button("Remove goal", null, "Remove", () -> {
+			actions.add(new Rows.Action("Remove", () -> {
 				c.list.remove(g);
 				screen.refresh();
 			}));
+			rows.add(new Rows.Buttons("This goal", null, actions));
 		}
 		rows.add(Parts.section("Add a goal"));
-		rows.add(new Rows.Text("Search an item", "Any item with a market price", "Hyperion", 160, () -> query, v -> query = v));
+		rows.add(new Rows.Text("Search an item", "Any item with a market price", "Hyperion", 160, () -> query, v -> query = v).input());
 		rows.add(new Rows.Info(() -> results(screen)));
+		rows.add(Parts.priceWarning());
 		rows.add(Parts.section("Money"));
 		rows.add(new Rows.Toggle("Count your purse", null, () -> c.countPurse, v -> c.countPurse = v));
 		rows.add(new Rows.Number("Bank and other savings", "Type it in, for example 250m", "coins", () -> c.bank, v -> c.bank = (long) v));

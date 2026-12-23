@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class PlayerTabOverlayMixin {
 	@Inject(method = "getNameForDisplay", at = @At("RETURN"), cancellable = true)
 	private void skymochi$names(PlayerInfo info, CallbackInfoReturnable<Component> cir) {
-		cir.setReturnValue(Names.apply(cir.getReturnValue()));
+		cir.setReturnValue(Names.apply(cir.getReturnValue(), Names.Place.PLAYER_LIST));
 	}
 }

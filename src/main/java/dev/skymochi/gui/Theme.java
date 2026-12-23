@@ -102,6 +102,12 @@ public final class Theme {
 		return (0.299 * (c >> 16 & 255) + 0.587 * (c >> 8 & 255) + 0.114 * (c & 255)) / 255;
 	}
 
+	/** The color of a card. On top of a picture it lets some of that picture through. */
+	public static int card(int color) {
+		Look l = look();
+		return l.background == 2 ? withAlpha(color, (color >>> 24) * (100 - l.seeThrough) / 100) : color;
+	}
+
 	/** Text color that stays readable on top of {@code background}. */
 	public static int on(int background) {
 		return luminance(background) > 0.55 ? 0xFF15101A : 0xFFFFFFFF;

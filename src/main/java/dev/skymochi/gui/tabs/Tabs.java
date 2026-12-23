@@ -16,9 +16,10 @@ public final class Tabs {
 
 	public static List<Group> groups() {
 		return List.of(
-			new Group("Overview", Items.CLOCK, List.of(new SessionTab(), new GoalsTab())),
+			new Group("Overview", Items.CLOCK, List.of(new HomeTab(), new SessionTab(), new GoalsTab())),
 			new Group("Combat", Items.IRON_SWORD, List.of(new CombatTabs.Slayers(), new OverdueTab(), new CombatTabs.Dungeons(), new CrimsonTab())),
-			new Group("Gathering", Items.DIAMOND_PICKAXE, List.of(new MiningTab(), new FishingTab(), new SafariTab())),
+			new Group("Mining", Items.DIAMOND_PICKAXE, MiningTabs.all()),
+			new Group("Fishing & Safari", Items.FISHING_ROD, List.of(new FishingTab(), new SafariTab())),
 			new Group("Progress", Items.EXPERIENCE_BOTTLE, List.of(new SkillsTab(), new PetsTab(), new BoardsTab())),
 			new Group("Gear", Items.NETHERITE_CHESTPLATE, List.of(new LoadoutTabs.Loadouts(), new LoadoutTabs.Armor(), new LookTabs.Zoom())),
 			new Group("Look", Items.PAINTING, List.of(new LookTabs.Panels(), new LookTabs.Appearance())),

@@ -28,6 +28,8 @@ public final class Popup {
 	private int scroll;
 	private int x;
 	private int y;
+	/** The bottom edge when the list opens upwards, or 0. */
+	private int bottom;
 	private final int w;
 	private float open;
 	private float caret;
@@ -48,7 +50,11 @@ public final class Popup {
 		scroll = clampScroll(marked - SHOWN / 2);
 		x = Math.clamp(ax + aw - w, 4, Math.max(4, screenW - w - 4));
 		int h = height();
-		y = ay + ah + 1 + h <= screenH - 4 ? ay + ah + 1 : Math.max(4, ay - h - 1);
+		y = ay + ah + 1;
+		if (y + h > screenH - 4) {
+			bottom = Math.max(4 + h, ay - 1);
+			y = bottom - h;
+		}
 	}
 
 	private void filter() {
@@ -56,6 +62,7 @@ public final class Popup {
 		matches.addAll(search(options, query));
 		marked = 0;
 		scroll = 0;
+		if (bottom > 0) y = bottom - height();
 	}
 
 	/** Options that contain every typed word. Ones that start with the text come first. */
@@ -82,7 +89,7 @@ public final class Popup {
 	}
 
 	private int height() {
-		return head() + Math.min(SHOWN, options.size()) * ROW + 3;
+		return head() + Math.clamp(matches.size(), 1, SHOWN) * ROW + 3;
 	}
 
 	public boolean isOver(double mx, double my) {

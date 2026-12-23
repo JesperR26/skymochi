@@ -48,6 +48,7 @@ final class SkillsTab extends Tab {
 
 	private static List<InfoLine> all() {
 		List<InfoLine> out = new ArrayList<>();
+		if (Skills.NAMES.stream().allMatch(s -> Skills.progress(s).level < 0)) return List.of(Parts.quiet("Open /skills once and every level shows here"));
 		for (String s : Skills.NAMES) {
 			Skills.Progress p = Skills.progress(s);
 			double rate = Skills.perHour(s);
@@ -59,13 +60,13 @@ final class SkillsTab extends Tab {
 
 	@Override
 	public void build(List<Rows.Row> rows, MainScreen screen) {
-		rows.add(new Rows.Dropdown("Skill", null, () -> Skills.NAMES, () -> Skills.NAMES.indexOf(current()), v -> skill = v));
+		rows.add(new Rows.Dropdown("Skill", null, () -> Skills.NAMES, () -> Skills.NAMES.indexOf(current()), v -> skill = v).input());
 		rows.add(new Rows.Info(SkillsTab::lines));
 		rows.add(new Rows.Slider("Target level", null, 1, SkillTable.maxLevel(), 1, () -> Math.max(1, Skills.progress(current()).target), v -> Skills.progress(current()).target = v,
-			v -> "level " + v));
-		rows.add(new Rows.Number("Try another XP per hour", "Leave at 0 to use your own speed", "/h", () -> manual, v -> manual = v));
+			v -> "level " + v).input());
+		rows.add(new Rows.Number("Try another XP per hour", "Leave at 0 to use your own speed", "/h", () -> manual, v -> manual = v).input());
 		rows.add(Parts.section("All skills"));
 		rows.add(new Rows.Info(SkillsTab::all));
-		rows.add(Parts.panel("session", "Show session panel", "XP per hour and time to level for the skill you train"));
+		rows.add(Parts.panel("session", "Session panel", "XP per hour and time to level for the skill you train"));
 	}
 }

@@ -14,7 +14,9 @@ public final class Capes {
 		GLOWING,
 		/** Drawn with the game's own end portal and end gateway. */
 		PORTAL,
-		GATEWAY
+		GATEWAY,
+		/** A picture that comes with the mod, named after the cape. */
+		PICTURE
 	}
 
 	/** {@code frames} is 1 for a still design. {@code colors} is how many colors the player picks. */

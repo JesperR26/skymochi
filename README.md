@@ -6,7 +6,7 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.1.0.jar` in your `mods` folder.
+3. Put `skymochi-2.2.0.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -23,9 +23,10 @@ The keys for the menu and the waypoints are in Minecraft's own controls screen.
 
 ## What is in it
 
-The menu is sorted into groups, and every long list is a dropdown you can type in.
+Type anywhere in the menu to search every setting. Sections fold, a changed setting gets a small arrow that puts it back, and every long list is a dropdown you can type in.
 
 **Overview**
+- **Home**: what is tracked now, the panels on your screen, and what the mod still needs to see once.
 - **Session**: one tracker for profit per hour, kills, drops, XP per hour and time to goal. Diana, dungeons, slayers and mining all feed the same panel.
 - **Goals**: hours left until you can afford an item.
 
@@ -35,8 +36,13 @@ The menu is sorted into groups, and every long list is a dropdown you can type i
 - **Dungeons**: pick a floor and see which RNG meter item earns the most per run. Chest keys and Kismet Feathers are counted by themselves.
 - **Crimson Gear**: every material for stars and tiers, essence, teeth, pearls and coins included.
 
-**Gathering**
-- **Mining**: every tick threshold next to your own mining speed, mineshaft tracker, campfire reminders, nucleus route with ordered waypoints, and Bal hits with Terminator, Terror armor and Wither Cloak.
+**Mining**
+- **Tick Speed**: the tick thresholds next to your own mining speed.
+- **Mineshafts**: a tracker and campfire reminders.
+- **Nucleus**: a route with ordered waypoints.
+- **Bal**: hits with Terminator, Terror armor and Wither Cloak.
+
+**Fishing & Safari**
 - **Trophy Fishing**: the best place to fish for what you still miss, with waypoints. Catches come from Odger's menu, from chat and from SkyHanni if you use it.
 - **Safari**: catch chance, tries until a guaranteed catch, and a checklist.
 
@@ -49,11 +55,11 @@ The menu is sorted into groups, and every long list is a dropdown you can type i
 - **Loadouts and Armor HUD**: the original features.
 - **Zoom**: zooms in while you aim Etherwarp.
 - **HUD & Alerts**: every panel in one place.
-- **Appearance**: themes, every color, fonts, sizes, shapes and your own picture as background.
+- **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 
 **Cosmetics**
-- **Capes**: 56 designs with cloth physics, many of them moving, the black portal among them.
-- **Name**: another name, colors, fades and symbols above your head, in the player list and in chat.
+- **Capes**: 57 designs with cloth physics, many of them moving, the black portal among them. Or your own picture: click the plus or drop a file on the menu, then zoom and move it.
+- **Name**: another name with up to 12 colors, 8 kinds of movement, a color per letter, bold and other styles, a shadow color and symbols. There are 16 ready-made looks, and you choose where it shows.
 - **Player Model**: size, big heads, 12 hats, 6 kinds of wings, upside down and spinning.
 - **Sharing**: other players with SkyMochi see what you wear. Nobody else does, and your hitbox stays the same.
 
@@ -65,6 +71,7 @@ The menu is sorted into groups, and every long list is a dropdown you can type i
 - There is no public leaderboard for times. That page shows your own records.
 - Leaderboards are off until you switch them on, because Elite SkyBlock asks public projects for permission first.
 - Cosmetics are only shared once the [sharing server](cosmetics-server/README.md) runs. Until then you see your own.
+- Your own capes are stored in `config/skymochi/capes`. Other players only see one after the owner of the sharing server approves it.
 - Prices come from the internet. You can switch that off on the Session page.
 
 ## Build it yourself

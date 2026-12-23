@@ -137,26 +137,29 @@ final class PetsTab extends Tab {
 			c().plan = ids.get(v);
 			fix();
 			screen.refresh();
-		}));
+		}).half().input());
 		rows.add(new Rows.Dropdown("Rarity", null, () -> rarities().stream().map(Txt::title).toList(), () -> Math.max(0, rarities().indexOf(c().planRarity)),
-			v -> c().planRarity = rarities().get(v)).colors(i -> rarityColor(rarities().get(i))));
+			v -> c().planRarity = rarities().get(v)).colors(i -> rarityColor(rarities().get(i))).half().input());
 		int max = PetData.maxLevel(c().plan);
-		rows.add(new Rows.Slider("From level", null, 1, max, 1, () -> c().planLevel, v -> c().planLevel = v, v -> "" + v));
-		rows.add(new Rows.Slider("To level", null, 1, max, 1, PetsTab::target, v -> c().planTo = v == max ? 0 : v, v -> "" + v));
-		rows.add(new Rows.Number("Price you paid", "Leave at 0 to use the lowest price", "coins", () -> c().planPaid, v -> c().planPaid = (long) v));
+		rows.add(new Rows.Slider("From level", null, 1, max, 1, () -> c().planLevel, v -> c().planLevel = v, v -> "" + v).half().input());
+		rows.add(new Rows.Slider("To level", null, 1, max, 1, PetsTab::target, v -> c().planTo = v == max ? 0 : v, v -> "" + v).half().input());
+		rows.add(new Rows.Number("Price you paid", "Leave at 0 to use the lowest price", "coins", () -> c().planPaid, v -> c().planPaid = (long) v).input());
 		rows.add(new Rows.Info(PetsTab::plan));
+		rows.add(Parts.priceWarning());
 
 		rows.add(Parts.section("Most profitable"));
 		rows.add(new Rows.Dropdown("Rarity", null, () -> {
 			List<String> out = new ArrayList<>(List.of("Every rarity"));
 			RARITIES.forEach(x -> out.add(Txt.title(x)));
 			return out;
-		}, () -> RARITIES.indexOf(c().onlyRarity) + 1, v -> c().onlyRarity = v == 0 ? "" : RARITIES.get(v - 1)).colors(i -> i == 0 ? Parts.l().text : rarityColor(RARITIES.get(i - 1))));
-		rows.add(new Rows.Number("Hide profit below", null, "coins", () -> c().minProfit, v -> c().minProfit = (int) v));
+		}, () -> RARITIES.indexOf(c().onlyRarity) + 1, v -> c().onlyRarity = v == 0 ? "" : RARITIES.get(v - 1)).colors(i -> i == 0 ? Parts.l().text : rarityColor(RARITIES.get(i - 1))).half());
+		rows.add(new Rows.Number("Hide profit below", null, "coins", () -> c().minProfit, v -> c().minProfit = (int) v).half());
 		rows.add(new Rows.Info(() -> best(screen)));
 		rows.add(new Rows.Note("Click one to calculate it above. Based on the lowest auctions right now, so check how often a pet really sells before you buy one."));
 
-		rows.add(Parts.section("Pet Growth"));
+		rows.add(Parts.section("On screen"));
+		rows.add(Parts.panel("pet", "Active pet panel", "Pet, level, growth and whether it is the correct one"));
+		rows.add(Parts.closed("Pet Growth"));
 		rows.add(new Rows.Note("Every point of Pet Growth adds 1% pet XP. The mod reads it from the Stats widget in the tab list. Without that it adds up the sources below."));
 		rows.add(new Rows.Info(PetsTab::active));
 		rows.add(new Rows.Toggle("Read from tab list", null, () -> c().autoGrowth, v -> c().autoGrowth = v));
@@ -168,7 +171,7 @@ final class PetsTab extends Tab {
 		rows.add(new Rows.Slider("Other sources", "Potions, urns, century cake and so on", 0, 150, 1, () -> c().otherGrowth, v -> c().otherGrowth = v, v -> "+" + v));
 		rows.add(new Rows.Slider("Wisdom", "Raises the XP per hour you typed", 0, 400, 5, () -> c().wisdom, v -> c().wisdom = v, v -> "+" + v + "%"));
 		rows.add(new Rows.Toggle("Use measured XP", "Your own XP per hour while you are training", () -> c().useMeasuredXp, v -> c().useMeasuredXp = v));
-		rows.add(Parts.section("Correct pet check"));
+		rows.add(Parts.closed("Correct pet check"));
 		rows.add(new Rows.Note("The mod learns from your Autopet rules: when a rule equips a pet during slayers, that pet counts as correct for slayers. You can also type names, split by commas."));
 		rows.add(new Rows.Toggle("Warn about a wrong pet", null, () -> c().ruleCheck, v -> c().ruleCheck = v));
 		rows.add(new Rows.Toggle("Learn from Autopet", null, () -> c().learnFromAutopet, v -> c().learnFromAutopet = v));
@@ -176,7 +179,6 @@ final class PetsTab extends Tab {
 			if (a == Activity.OTHER) continue;
 			rows.add(new Rows.Text(a.label, null, "any pet", 200, () -> c().expected.getOrDefault(a.name(), ""), v -> c().expected.put(a.name(), v)));
 		}
-		rows.add(Parts.panel("pet", "Active pet panel", "Pet, level, growth and whether it is the correct one"));
 	}
 
 	private static void fix() {

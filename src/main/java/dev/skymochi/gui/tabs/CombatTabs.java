@@ -152,9 +152,9 @@ final class CombatTabs {
 				SlayerData.Boss now = DropTracker.currentBoss();
 				pickedDuring = now == null ? "" : now.label();
 				picked = names.get(v);
-			}));
+			}).input());
 			rows.add(new Rows.Info(Slayers::profit));
-			rows.add(Parts.prices());
+			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("RNG meter"));
 			rows.add(picker(Slayers::meter, () -> boss().boss()));
 			rows.add(new Rows.Info(() -> best(meter(), choices(), chosen(), "boss")));
@@ -241,7 +241,7 @@ final class CombatTabs {
 				return out;
 			}, () -> floors.indexOf(c.floor) + 1, v -> c.floor = v == 0 ? "" : floors.get(v - 1)));
 			rows.add(new Rows.Info(Dungeons::profit));
-			rows.add(Parts.prices());
+			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("Best item for your RNG meter"));
 			rows.add(picker(Dungeons::meter, () -> RngMeters.dungeonKey(floor())));
 			rows.add(new Rows.Info(() -> best(meter(), choices(), chosen(), "run")));

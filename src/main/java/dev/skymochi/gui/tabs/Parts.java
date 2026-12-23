@@ -25,6 +25,11 @@ final class Parts {
 		return new Rows.Section(s);
 	}
 
+	/** A section that starts folded, for what most people never need. */
+	static Rows.Row closed(String s) {
+		return new Rows.Section(s, true);
+	}
+
 	/** Shows or hides one HUD panel. */
 	static Rows.Row panel(String id, String label, String desc) {
 		return new Rows.Toggle(label, desc, () -> Hud.isOn(id), v -> Hud.setOn(id, v));
@@ -37,6 +42,11 @@ final class Parts {
 	static Rows.Row size(String id) {
 		HudPos p = Hud.find(id).pos();
 		return new Rows.Slider("Size", null, 30, 400, 5, () -> Math.round(p.scale * 100), v -> p.scale = v / 100.0F, v -> v + "%");
+	}
+
+	/** Says why values are missing. Takes no room once there are prices. */
+	static Rows.Row priceWarning() {
+		return new Rows.Info(() -> Prices.ready() ? List.of() : List.of(Rows.InfoLine.of("Prices", l().warn, Prices.status(), l().warn)));
 	}
 
 	static Rows.Row prices() {

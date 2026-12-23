@@ -52,7 +52,9 @@ final class SafariTab extends Tab {
 		rows.add(new Rows.Toggle("Only list missing critters", null, () -> c.onlyMissing, v -> c.onlyMissing = v));
 		rows.add(new Rows.Toggle("Always list every biome", "Off lists the biome you are in and counts the others", () -> c.allBiomes, v -> c.allBiomes = v));
 		rows.add(Parts.layout(screen));
-		rows.add(Parts.section("Catch chances"));
+		rows.add(Parts.section("This run"));
+		rows.add(new Rows.Info(SafariTab::catches));
+		rows.add(Parts.closed("Catch chances"));
 		rows.add(new Rows.Info(() -> {
 			List<InfoLine> out = new ArrayList<>();
 			for (Critters.Rarity r : Critters.Rarity.values()) {
@@ -61,10 +63,8 @@ final class SafariTab extends Tab {
 			return out;
 		}));
 		rows.add(new Rows.Note("The mod works out failed tries from your capsules: one that does not come back without a catch was a failed try. Tries are counted per kind of critter and start over after a catch."));
-		rows.add(Parts.section("This run"));
-		rows.add(new Rows.Info(SafariTab::catches));
 		for (String b : Critters.BIOMES) {
-			rows.add(Parts.section(b));
+			rows.add(Parts.closed(b));
 			rows.add(new Rows.Info(() -> checklist(b)));
 		}
 	}

@@ -15,13 +15,21 @@ The mod reads `service.json` when it starts, so nobody has to install anything a
 
 ## What it keeps
 
-The player id and the chosen look, nothing else. A look disappears when a player stops sharing, or half a year after the last change.
+The player id, the chosen look and, for players who made their own cape, that cape as a small picture. Nothing else. A look disappears when a player stops sharing, or half a year after the last change.
 
 Every change is signed with the chat key that Mojang gives each player, so nobody can change the look of somebody else. The mod always downloads the whole list, so the server does not know who is near whom.
 
-## Remove a rude name
+## Your key
 
-Add a secret called `ADMIN_KEY` to the Worker in Cloudflare, under Settings, Variables and Secrets. Then:
+Add a secret called `ADMIN_KEY` to the Worker in Cloudflare, under Settings, Variables and Secrets. It can be any long password.
+
+## Approve capes that players made themselves
+
+Open `/review` on your server, for example `https://skymochi.yourname.workers.dev/review`, and type in your key. Other players see a picture only after you approve it there. Built-in capes need no approval.
+
+If you would rather let every picture through, add a variable `AUTO_APPROVE` with the value `yes`. You can still ban players.
+
+## Remove a rude name
 
 ```
 curl -X POST -H "Authorization: Bearer YOUR_KEY" https://skymochi.yourname.workers.dev/ban/PLAYER-ID

@@ -36,6 +36,15 @@ public final class Http {
 		return send(request(url).GET());
 	}
 
+	/** Loads a small file. Gives null when there is none. */
+	public static CompletableFuture<byte[]> getBytes(String url) {
+		return client().sendAsync(request(url).GET().build(), HttpResponse.BodyHandlers.ofByteArray()).thenApply(r -> {
+			if (r.statusCode() == 404) return null;
+			if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());
+			return r.body();
+		});
+	}
+
 	private static HttpRequest.Builder request(String url) {
 		return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(20)).header("User-Agent", "SkyMochi/" + Skymochi.version())
 			.header("Accept", "application/json");

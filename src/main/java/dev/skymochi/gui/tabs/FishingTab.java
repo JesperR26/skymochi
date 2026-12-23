@@ -62,7 +62,7 @@ final class FishingTab extends Tab {
 		rows.add(new Rows.Dropdown("Show", null, () -> List.of("Trophy fish", "Trophy frogs"), () -> frog ? 1 : 0, v -> {
 			frog = v == 1;
 			screen.refresh();
-		}));
+		}).input());
 		rows.add(Parts.section("Best spots"));
 		rows.add(new Rows.Info(FishingTab::spots));
 		rows.add(new Rows.Toggle("Waypoints", "Leads to the best spot while you hold a rod, or to the one you click above", () -> c.waypoints, v -> c.waypoints = v));
@@ -74,14 +74,14 @@ final class FishingTab extends Tab {
 		rows.add(new Rows.Chips("What you have or can do", "Tick everything you are ready to use", frog ? Trophy.FROG_NEEDS : Trophy.FISH_NEEDS, s -> s, c.have, Config::save));
 		rows.add(new Rows.Toggle("Only what I still miss", "Leaves out everything that reached the tier below", () -> c.onlyMissing, v -> c.onlyMissing = v));
 		rows.add(new Rows.Dropdown("Goal tier", null, () -> List.of("Bronze", "Silver", "Gold", "Diamond"), () -> c.minTier - 1, v -> c.minTier = v + 1));
-		rows.add(Parts.section("Your log"));
+		rows.add(Parts.closed("Your log"));
 		rows.add(new Rows.Note("Counts every trophy you catch. Earlier catches come from SkyHanni by themselves if you use it. Otherwise open the Trophy Fish menu once, by talking to "
 			+ "Odger or calling him on your Abiphone."));
 		if (!frog) {
 			rows.add(new Rows.Button("Way to Odger", () -> TrophyLog.empty() ? "Nothing imported yet" : "To import again", () -> TrophySpots.showsOdger() ? "Hide" : "Show", TrophySpots::toOdger));
 		}
 		rows.add(new Rows.Info(FishingTab::log));
-		rows.add(Parts.section("Panel"));
+		rows.add(Parts.section("On screen"));
 		rows.add(Parts.panel("fishing", "Trophy panel", "Best spot and what you can catch there, while you fish"));
 		rows.add(Parts.panel("trophies", "Trophy log panel", "Best tier and total of every trophy while you are on the isle"));
 		rows.add(new Rows.Toggle("Golden Fish timer", null, () -> c.goldenTimer, v -> c.goldenTimer = v));

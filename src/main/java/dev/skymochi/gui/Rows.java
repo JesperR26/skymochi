@@ -31,16 +31,40 @@ public final class Rows {
 	}
 
 	public abstract static class Row {
+		private static final int RESET_W = 7;
 		protected int x;
 		protected int y;
 		protected int w = 300;
 		protected float hover;
 		protected final String label;
 		protected final Supplier<String> desc;
+		private boolean half;
+		private boolean input;
+		/** What this setting is on a fresh install, or null when there is no such thing. */
+		private Object standard;
+		private String wrapped;
+		private int wrappedW;
+		private List<String> descLines = List.of();
 
 		protected Row(String label, Supplier<String> desc) {
 			this.label = label;
 			this.desc = desc;
+		}
+
+		/** Shares its line with the row next to it when that is a half one too. */
+		public Row half() {
+			half = true;
+			return this;
+		}
+
+		/** For what you fill in to calculate something. That is not a setting, so it has no normal value. */
+		public Row input() {
+			input = true;
+			return this;
+		}
+
+		boolean isHalf() {
+			return half;
 		}
 
 		public void place(int x, int y, int w) {
@@ -49,8 +73,53 @@ public final class Rows {
 			this.w = w;
 		}
 
+		/** The setting behind this row, or null when it has none. */
+		protected Object setting() {
+			return null;
+		}
+
+		protected void restore(Object value) {
+		}
+
+		void standard(Object value) {
+			standard = input ? null : value;
+		}
+
+		private boolean changed() {
+			return standard != null && !standard.equals(setting());
+		}
+
+		private boolean overReset(double mx, double my) {
+			int rx = x + 12 + Theme.width(label);
+			return my >= y && my < y + 18 && mx >= rx - 2 && mx < rx + RESET_W + 3 && changed();
+		}
+
+		/** The little arrow behind a changed setting was clicked. */
+		boolean clickReset(double mx, double my) {
+			if (!overReset(mx, my)) return false;
+			restore(standard);
+			return true;
+		}
+
+		private int room() {
+			return w - 24 - controlWidth();
+		}
+
+		/** The description on as many lines as it needs, at most two. */
+		private List<String> descLines() {
+			String d = desc.get();
+			int room = room();
+			if (!d.equals(wrapped) || room != wrappedW) {
+				wrapped = d;
+				wrappedW = room;
+				descLines = Theme.wrap(d, Math.max(40, room));
+				if (descLines.size() > 2) descLines = List.of(descLines.get(0), Theme.cut(String.join(" ", descLines.subList(1, descLines.size())), room));
+			}
+			return descLines;
+		}
+
 		public int height() {
-			return desc != null ? 32 : 24;
+			return desc == null ? 24 : descLines().size() > 1 ? 42 : 32;
 		}
 
 		public boolean isOver(double mx, double my) {
@@ -59,22 +128,43 @@ public final class Rows {
 
 		protected void card(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			hover = Theme.approach(hover, isOver(mx, my) ? 1.0F : 0.0F, 14.0F, dt);
-			Theme.panel(g, x, y, w, height() - 3, Theme.lerpColor(look().card, look().cardHover, hover));
+			Theme.panel(g, x, y, w, height() - 3, Theme.card(Theme.lerpColor(look().card, look().cardHover, hover)));
 		}
 
 		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			card(g, mx, my, dt);
-			int room = w - 24 - controlWidth();
-			Theme.text(g, Theme.cut(label, room), x + 9, desc != null ? y + 6 : y + 7, look().text);
+			label(g, mx, my, desc != null ? y + 6 : y + 7, room());
 			if (desc != null) {
-				String d = desc.get();
-				String shown = Theme.cut(d, room);
-				Theme.text(g, shown, x + 9, y + 17, look().subtext);
-				if (!shown.equals(d) && mx >= x && mx < x + 9 + room && my >= y && my < y + height() - 3) {
-					g.setTooltipForNextFrame(Theme.styled(d), mx, my);
+				int yy = y + 17;
+				for (String s : descLines()) {
+					Theme.text(g, s, x + 9, yy, look().subtext);
+					yy += 10;
 				}
+				boolean cut = descLines().size() > 1 && descLines().get(1).endsWith("…");
+				if (cut && mx >= x && mx < x + 9 + room() && my >= y + 16 && my < y + height() - 3) g.setTooltipForNextFrame(Theme.styled(desc.get()), mx, my);
 			}
 			drawControl(g, mx, my, dt);
+		}
+
+		protected void label(GuiGraphicsExtractor g, int mx, int my, int ty, int room) {
+			Theme.text(g, Theme.cut(label, room), x + 9, ty, look().text);
+			if (!changed()) return;
+			boolean over = overReset(mx, my);
+			back(g, x + 13 + Theme.width(label), ty, over ? look().accent : look().muted);
+			if (over) g.setTooltipForNextFrame(Theme.styled("Changed. Click to put it back to normal"), mx, my);
+		}
+
+		/** A round arrow that points back. Not every font has one. */
+		private static void back(GuiGraphicsExtractor g, int x, int y, int color) {
+			g.fill(x + 2, y, x + 5, y + 1, color);
+			g.fill(x + 5, y + 1, x + 6, y + 2, color);
+			g.fill(x + 6, y + 2, x + 7, y + 5, color);
+			g.fill(x + 5, y + 5, x + 6, y + 6, color);
+			g.fill(x + 2, y + 6, x + 5, y + 7, color);
+			g.fill(x + 1, y + 5, x + 2, y + 6, color);
+			g.fill(x, y, x + 1, y + 4, color);
+			g.fill(x + 1, y + 1, x + 2, y + 4, color);
+			g.fill(x + 2, y + 2, x + 3, y + 4, color);
 		}
 
 		protected int controlWidth() {
@@ -114,20 +204,48 @@ public final class Rows {
 		return s == null ? null : () -> s;
 	}
 
+	/** A heading. A click folds away everything under it. */
 	public static class Section extends Row {
+		final boolean startsClosed;
+		boolean closed;
+		/** Leads to a page instead of folding. */
+		boolean link;
+		Runnable toggle = () -> {
+		};
+
 		public Section(String title) {
+			this(title, false);
+		}
+
+		/** @param startsClosed for settings most people never need */
+		public Section(String title, boolean startsClosed) {
 			super(title.toUpperCase(Locale.ROOT), null);
+			this.startsClosed = startsClosed;
 		}
 
 		@Override
 		public int height() {
-			return 18;
+			return 19;
 		}
 
 		@Override
 		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
-			Theme.text(g, label, x + 2, y + 6, look().accent);
-			g.fill(x + Theme.width(label) + 8, y + 10, x + w, y + 11, look().line);
+			hover = Theme.approach(hover, isOver(mx, my) ? 1.0F : 0.0F, 14.0F, dt);
+			int color = Theme.lerpColor(look().accent, look().text, hover);
+			if (look().background == 2) Theme.panel(g, x - 1, y + 2, Theme.width(label) + 16, 14, Theme.card(look().card));
+			// A small triangle that points right when closed and down when open.
+			for (int i = 0; i < 3; i++) {
+				if (closed || link) g.fill(x + 3 + i, y + 6 + i, x + 4 + i, y + 11 - i, color);
+				else g.fill(x + 2 + i, y + 7 + i, x + 7 - i, y + 8 + i, color);
+			}
+			Theme.text(g, label, x + 11, y + 5, color);
+			g.fill(x + Theme.width(label) + 17, y + 9, x + w, y + 10, look().line);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			toggle.run();
+			return true;
 		}
 	}
 
@@ -164,6 +282,7 @@ public final class Rows {
 
 		@Override
 		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
+			if (look().background == 2) Theme.panel(g, x - 1, y - 1, w + 2, height() - 2, Theme.card(look().card));
 			int yy = y + 2;
 			for (String s : lines()) {
 				Theme.text(g, s, x + 3, yy, look().subtext);
@@ -187,6 +306,16 @@ public final class Rows {
 			super(label, desc);
 			this.get = get;
 			this.set = set;
+		}
+
+		@Override
+		protected Object setting() {
+			return get.getAsBoolean();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((Boolean) value);
 		}
 
 		@Override
@@ -217,10 +346,17 @@ public final class Rows {
 	/** A drop in the overdue list: a toggle with its own reset link. */
 	public static class DropRow extends Toggle {
 		private final Runnable reset;
+		private BooleanSupplier canReset = () -> true;
 
 		public DropRow(String label, Supplier<String> desc, BooleanSupplier get, Consumer<Boolean> set, Runnable reset) {
 			super(label, desc, get, set);
 			this.reset = reset;
+		}
+
+		/** Leaves the link out while there is nothing to reset. */
+		public DropRow onlyWhen(BooleanSupplier canReset) {
+			this.canReset = canReset;
+			return this;
 		}
 
 		@Override
@@ -233,13 +369,13 @@ public final class Rows {
 		}
 
 		private boolean overReset(double mx, double my) {
-			return mx >= resetX() - 2 && mx < resetX() + Theme.width("reset") + 2 && my >= y && my < y + height();
+			return canReset.getAsBoolean() && mx >= resetX() - 2 && mx < resetX() + Theme.width("reset") + 2 && my >= y && my < y + height();
 		}
 
 		@Override
 		protected void drawControl(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			super.drawControl(g, mx, my, dt);
-			Theme.text(g, "reset", resetX(), midY() - 4, overReset(mx, my) ? look().bad : look().muted);
+			if (canReset.getAsBoolean()) Theme.text(g, "reset", resetX(), midY() - 4, overReset(mx, my) ? look().bad : look().muted);
 		}
 
 		@Override
@@ -253,7 +389,6 @@ public final class Rows {
 	}
 
 	public static class Slider extends Row {
-		private static final int TRACK = 100;
 		private final int min;
 		private final int max;
 		private final int step;
@@ -262,6 +397,8 @@ public final class Rows {
 		private final IntFunction<String> fmt;
 		private boolean dragging;
 		private float shown = Float.NaN;
+		private String valueFor;
+		private int valueWidth;
 
 		public Slider(String label, String desc, int min, int max, int step, IntSupplier get, IntConsumer set, IntFunction<String> fmt) {
 			super(label, fixed(desc));
@@ -274,12 +411,35 @@ public final class Rows {
 		}
 
 		@Override
+		protected Object setting() {
+			return get.getAsInt();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((Integer) value);
+		}
+
+		/** Room for the widest value, so the text beside it does not jump around while dragging. */
+		private int valueWidth() {
+			if (!look().font.equals(valueFor)) {
+				valueFor = look().font;
+				valueWidth = Math.max(Theme.width(fmt.apply(min)), Theme.width(fmt.apply(max)));
+			}
+			return valueWidth = Math.max(valueWidth, Theme.width(fmt.apply(get.getAsInt())));
+		}
+
+		private int track() {
+			return Math.clamp(w / 3, 60, 100);
+		}
+
+		@Override
 		protected int controlWidth() {
-			return TRACK + 14 + Theme.width(fmt.apply(get.getAsInt()));
+			return track() + 14 + valueWidth();
 		}
 
 		private int trackX() {
-			return x + w - 9 - TRACK;
+			return x + w - 9 - track();
 		}
 
 		@Override
@@ -289,9 +449,10 @@ public final class Rows {
 			if (Float.isNaN(shown)) shown = t;
 			shown = dragging ? t : Theme.approach(shown, t, 18, dt);
 			int tx = trackX();
+			int track = track();
 			int ty = midY();
-			int kx = tx + Math.round(TRACK * shown);
-			g.fill(tx, ty - 1, tx + TRACK, ty + 1, look().control);
+			int kx = tx + Math.round(track * shown);
+			g.fill(tx, ty - 1, tx + track, ty + 1, look().control);
 			g.fill(tx, ty - 1, kx, ty + 1, look().accent);
 			Theme.panel(g, kx - 3, ty - 5, 7, 10, dragging || hover > 0.5F ? 0xFFFFFFFF : 0xFFD8DEE8);
 			String s = fmt.apply(v);
@@ -310,7 +471,7 @@ public final class Rows {
 		@Override
 		public void drag(double mx, double my) {
 			if (!dragging) return;
-			double t = Math.clamp((mx - trackX()) / TRACK, 0.0, 1.0);
+			double t = Math.clamp((mx - trackX()) / track(), 0.0, 1.0);
 			int v = min + (int) Math.round(t * (max - min) / step) * step;
 			set.accept(Math.clamp(v, min, max));
 		}
@@ -356,6 +517,16 @@ public final class Rows {
 			return this;
 		}
 
+		@Override
+		protected Object setting() {
+			return get.getAsInt();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((Integer) value);
+		}
+
 		private int index(List<String> o) {
 			return Math.clamp(get.getAsInt(), 0, Math.max(0, o.size() - 1));
 		}
@@ -366,7 +537,7 @@ public final class Rows {
 		}
 
 		private int boxWidth() {
-			return Math.min(w / 2, Math.max(90, Theme.width(current()) + 26));
+			return Math.min(w / 2, Math.max(Math.min(90, w / 3), Theme.width(current()) + 26));
 		}
 
 		@Override
@@ -399,6 +570,8 @@ public final class Rows {
 		private final Supplier<String> text;
 		private final Runnable action;
 		private float press;
+		private boolean confirm;
+		private long askedAt;
 
 		public Button(String label, String desc, String text, Runnable action) {
 			this(label, fixed(desc), () -> text, action);
@@ -410,19 +583,34 @@ public final class Rows {
 			this.action = action;
 		}
 
+		/** Asks for a second click, for things that cannot be undone. */
+		public Button confirm() {
+			confirm = true;
+			return this;
+		}
+
+		private boolean asking() {
+			return System.currentTimeMillis() - askedAt < 3000;
+		}
+
+		private int bw() {
+			return Math.max(Theme.width(text.get()), confirm ? Theme.width("Sure?") : 0) + 20;
+		}
+
 		@Override
 		protected int controlWidth() {
-			return Theme.width(text.get()) + 26;
+			return bw() + 6;
 		}
 
 		@Override
 		protected void drawControl(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			press = Theme.approach(press, 0, 8, dt);
-			String s = text.get();
-			int bw = Theme.width(s) + 20;
+			String s = asking() ? "Sure?" : text.get();
+			int bw = bw();
 			int bx = x + w - bw - 9;
 			int by = midY() - 8;
-			int base = Theme.lerpColor(look().accent, look().accent2, hover * 0.6F);
+			int calm = Theme.lerpColor(look().control, look().bad, hover * 0.5F);
+			int base = asking() ? look().bad : confirm ? calm : Theme.lerpColor(look().accent, look().accent2, hover * 0.6F);
 			int color = Theme.lerpColor(base, 0xFFFFFFFF, press * 0.5F);
 			Theme.panel(g, bx, by, bw, 16, color);
 			Theme.centered(g, s, bx + bw / 2, by + 4, Theme.on(color));
@@ -431,6 +619,11 @@ public final class Rows {
 		@Override
 		public boolean click(double mx, double my, int button) {
 			press = 1;
+			if (confirm && !asking()) {
+				askedAt = System.currentTimeMillis();
+				return true;
+			}
+			askedAt = 0;
 			action.run();
 			return true;
 		}
@@ -506,6 +699,11 @@ public final class Rows {
 			return "";
 		}
 
+		/** The value the way it is shown while nobody types. */
+		protected String display() {
+			return value();
+		}
+
 		/** Enter was pressed. */
 		protected void entered() {
 		}
@@ -522,7 +720,7 @@ public final class Rows {
 		@Override
 		protected void drawControl(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			caret += dt;
-			String s = focused ? buffer : value();
+			String s = focused ? buffer : display();
 			int bw = bw();
 			int bx = x + w - bw - 9;
 			int by = midY() - 7;
@@ -618,13 +816,29 @@ public final class Rows {
 		}
 
 		@Override
+		protected String display() {
+			double v = get.getAsDouble();
+			return v >= 1000 && v == Math.rint(v) ? dev.skymochi.core.Txt.commas(v) : value();
+		}
+
+		@Override
+		protected Object setting() {
+			return get.getAsDouble();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((Double) value);
+		}
+
+		@Override
 		protected boolean accepts(String c) {
-			return "0123456789.kKmMbB".contains(c);
+			return "0123456789.,kKmMbB".contains(c);
 		}
 
 		@Override
 		protected void commit(String s) {
-			double v = s.isEmpty() ? 0 : dev.skymochi.core.Txt.num(s, Double.NaN);
+			double v = s.isEmpty() ? 0 : dev.skymochi.core.Txt.num(s.replace(",", ""), Double.NaN);
 			if (!Double.isNaN(v)) set.accept(v);
 		}
 
@@ -661,6 +875,17 @@ public final class Rows {
 		}
 
 		@Override
+		protected Object setting() {
+			return get.get();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((String) value);
+			unfocus();
+		}
+
+		@Override
 		protected boolean accepts(String c) {
 			return c.codePointAt(0) >= 32;
 		}
@@ -680,6 +905,16 @@ public final class Rows {
 			super(label, fixed(desc));
 			this.get = get;
 			this.set = set;
+		}
+
+		@Override
+		protected Object setting() {
+			return get.get();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((String) value);
 		}
 
 		@Override
@@ -733,33 +968,45 @@ public final class Rows {
 		}
 	}
 
-	/** A color with a hex code. Click the swatch to open hue, shade and opacity controls. */
+	/** A color with a hex code. Click the swatch to open the picker. */
 	public static class Color extends Field {
-		private static final int BOX_H = 44;
 		private final IntSupplier get;
 		private final IntConsumer set;
+		private final boolean alpha;
+		private final ColorPicker picker;
 		private boolean open;
-		private int part;
-		private float hue;
-		private float sat;
-		private float val;
-		private boolean solid;
-
-		/** Leaves out the bar for how see-through the color is. */
-		public Color solid() {
-			solid = true;
-			return this;
-		}
+		private boolean picking;
 
 		public Color(String label, IntSupplier get, IntConsumer set) {
+			this(label, true, get, set);
+		}
+
+		private Color(String label, boolean alpha, IntSupplier get, IntConsumer set) {
 			super(label, null, 70, "#FFFFFF");
+			this.alpha = alpha;
 			this.get = get;
 			this.set = set;
+			picker = new ColorPicker(get, set, alpha);
+		}
+
+		/** A color without transparency, as a plain RRGGBB number. */
+		public static Color solid(String label, IntSupplier get, IntConsumer set) {
+			return new Color(label, false, () -> 0xFF000000 | get.getAsInt(), v -> set.accept(v & 0xFFFFFF));
+		}
+
+		@Override
+		protected Object setting() {
+			return get.getAsInt();
+		}
+
+		@Override
+		protected void restore(Object value) {
+			set.accept((Integer) value);
 		}
 
 		@Override
 		public int height() {
-			return open ? 24 + BOX_H + (solid ? 13 : 22) : 24;
+			return open ? 24 + ColorPicker.height(alpha) : 24;
 		}
 
 		@Override
@@ -772,88 +1019,13 @@ public final class Rows {
 			return super.controlWidth() + 26;
 		}
 
-		private int swatchX() {
-			return x + w - 9 - 70 - 24;
-		}
-
-		private int areaX() {
-			return x + 9;
-		}
-
-		private int areaW() {
-			return w - 18;
-		}
-
 		@Override
 		protected void drawControl(GuiGraphicsExtractor g, int mx, int my, float dt) {
 			super.drawControl(g, mx, my, dt);
-			int c = get.getAsInt();
-			int sx = swatchX();
+			int sx = x + w - 9 - 70 - 24;
 			Theme.panel(g, sx - 1, y + 3, 20, 14, look().line);
-			Theme.panel(g, sx, y + 4, 18, 12, c | 0xFF000000);
-			if (!open) return;
-			if (part == 0) readHsv(c);
-			int ax = areaX();
-			int aw = areaW();
-			int ay = y + 24;
-			int columns = 48;
-			for (int i = 0; i < columns; i++) {
-				int x0 = ax + aw * i / columns;
-				int x1 = ax + aw * (i + 1) / columns;
-				g.fillGradient(x0, ay, x1, ay + BOX_H, hsv(hue, (i + 0.5F) / columns, 1), 0xFF000000);
-			}
-			int px = ax + Math.round(sat * (aw - 1));
-			int py = ay + Math.round((1 - val) * (BOX_H - 1));
-			g.fill(px - 3, py, px + 4, py + 1, 0xFFFFFFFF);
-			g.fill(px, py - 3, px + 1, py + 4, 0xFFFFFFFF);
-			int hy = ay + BOX_H + 3;
-			for (int i = 0; i < 60; i++) g.fill(ax + aw * i / 60, hy, ax + aw * (i + 1) / 60, hy + 6, hsv((i + 0.5F) / 60, 1, 1));
-			int hx = ax + Math.round(hue * (aw - 1));
-			g.fill(hx - 1, hy - 1, hx + 2, hy + 7, 0xFFFFFFFF);
-			if (solid) return;
-			int oy = hy + 9;
-			int alpha = c >>> 24;
-			for (int i = 0; i < 60; i++) {
-				int x0 = ax + aw * i / 60;
-				int x1 = ax + aw * (i + 1) / 60;
-				g.fill(x0, oy, x1, oy + 6, (i & 1) == 0 ? 0xFF8A8A8A : 0xFF5E5E5E);
-				g.fill(x0, oy, x1, oy + 6, Theme.withAlpha(c, 255 * i / 59));
-			}
-			int ox = ax + Math.round(alpha / 255.0F * (aw - 1));
-			g.fill(ox - 1, oy - 1, ox + 2, oy + 7, 0xFFFFFFFF);
-		}
-
-		private void readHsv(int c) {
-			float r = (c >> 16 & 255) / 255.0F;
-			float gr = (c >> 8 & 255) / 255.0F;
-			float b = (c & 255) / 255.0F;
-			float max = Math.max(r, Math.max(gr, b));
-			float min = Math.min(r, Math.min(gr, b));
-			float d = max - min;
-			val = max;
-			sat = max == 0 ? 0 : d / max;
-			// Greys have no hue of their own, so the slider keeps its last position.
-			if (d == 0) return;
-			float h = max == r ? (gr - b) / d : max == gr ? 2 + (b - r) / d : 4 + (r - gr) / d;
-			hue = ((h / 6) % 1 + 1) % 1;
-		}
-
-		static int hsv(float h, float s, float v) {
-			float i = h * 6;
-			int k = (int) i % 6;
-			float f = i - (int) i;
-			float p = v * (1 - s);
-			float q = v * (1 - s * f);
-			float t = v * (1 - s * (1 - f));
-			float[] c = switch (k) {
-				case 0 -> new float[]{v, t, p};
-				case 1 -> new float[]{q, v, p};
-				case 2 -> new float[]{p, v, t};
-				case 3 -> new float[]{p, q, v};
-				case 4 -> new float[]{t, p, v};
-				default -> new float[]{v, p, q};
-			};
-			return 0xFF000000 | Math.round(c[0] * 255) << 16 | Math.round(c[1] * 255) << 8 | Math.round(c[2] * 255);
+			Theme.panel(g, sx, y + 4, 18, 12, get.getAsInt() | 0xFF000000);
+			if (open) picker.draw(g, x + 9, y + 24, w - 18);
 		}
 
 		@Override
@@ -861,35 +1033,22 @@ public final class Rows {
 			if (my < y + 24) {
 				if (mx >= x + w - 9 - 70) return super.click(mx, my, button);
 				open = !open;
-				if (open) readHsv(get.getAsInt());
 				return true;
 			}
-			int ay = y + 24;
-			part = my < ay + BOX_H + 2 ? 1 : solid || my < ay + BOX_H + 11 ? 2 : 3;
-			drag(mx, my);
+			picking = true;
+			picker.click(mx, my);
 			return true;
 		}
 
 		@Override
 		public void drag(double mx, double my) {
-			if (part == 0) return;
-			float t = (float) Math.clamp((mx - areaX()) / (areaW() - 1), 0.0, 1.0);
-			int alpha = get.getAsInt() >>> 24;
-			if (part == 1) {
-				sat = t;
-				val = 1 - (float) Math.clamp((my - y - 24) / (BOX_H - 1), 0.0, 1.0);
-			} else if (part == 2) {
-				hue = Math.min(t, 0.9999F);
-			} else {
-				set.accept(Theme.withAlpha(get.getAsInt(), Math.round(t * 255)));
-				return;
-			}
-			set.accept(Theme.withAlpha(hsv(hue, sat, val), alpha));
+			if (picking) picker.drag(mx, my);
 		}
 
 		@Override
 		public void release() {
-			part = 0;
+			picking = false;
+			picker.release();
 		}
 
 		@Override
@@ -909,6 +1068,240 @@ public final class Rows {
 			if (h.length() != 6 && h.length() != 8) return;
 			int v = Integer.parseUnsignedInt(h, 16);
 			set.accept(h.length() == 6 ? Theme.withAlpha(v, get.getAsInt() >>> 24) : v);
+		}
+	}
+
+	/** Any number of colors in a row. Click one to change it, or the plus to add one. */
+	public static class Colors extends Row {
+		private static final int CELL = 18;
+		private static final int GAP = 4;
+		private final Supplier<List<Integer>> get;
+		private final Consumer<List<Integer>> set;
+		private final int max;
+		private final ColorPicker picker;
+		private int selected = -1;
+		private boolean picking;
+
+		/** Works on a list of RRGGBB numbers and always hands over a new one. */
+		public Colors(String label, String desc, int max, Supplier<List<Integer>> get, Consumer<List<Integer>> set) {
+			super(label, fixed(desc));
+			this.max = max;
+			this.get = get;
+			this.set = set;
+			picker = new ColorPicker(() -> selected >= 0 && selected < get.get().size() ? 0xFF000000 | get.get().get(selected) : 0xFFFFFFFF, v -> change(l -> l.set(selected, v & 0xFFFFFF)), false);
+		}
+
+		private void change(Consumer<List<Integer>> edit) {
+			List<Integer> l = new ArrayList<>(get.get());
+			edit.accept(l);
+			set.accept(l);
+		}
+
+		private int head() {
+			return desc != null ? 30 : 20;
+		}
+
+		private int columns() {
+			return Math.max(1, (w - 18 + GAP) / (CELL + GAP));
+		}
+
+		private int cells() {
+			return Math.min(max, get.get().size() + 1);
+		}
+
+		private int bodyY() {
+			return y + head() + (cells() + columns() - 1) / columns() * (CELL + GAP);
+		}
+
+		@Override
+		public int height() {
+			return bodyY() - y + 3 + (open() ? 17 + ColorPicker.height(false) : 0);
+		}
+
+		private boolean open() {
+			return selected >= 0 && selected < get.get().size();
+		}
+
+		private int cellX(int i) {
+			return x + 9 + i % columns() * (CELL + GAP);
+		}
+
+		private int cellY(int i) {
+			return y + head() + i / columns() * (CELL + GAP);
+		}
+
+		private int cellAt(double mx, double my) {
+			for (int i = 0; i < cells(); i++) {
+				if (mx >= cellX(i) && mx < cellX(i) + CELL && my >= cellY(i) && my < cellY(i) + CELL) return i;
+			}
+			return -1;
+		}
+
+		@Override
+		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
+			card(g, mx, my, dt);
+			Theme.text(g, label, x + 9, y + 6, look().text);
+			if (desc != null) Theme.text(g, Theme.cut(desc.get(), w - 18), x + 9, y + 17, look().subtext);
+			List<Integer> all = get.get();
+			int over = cellAt(mx, my);
+			for (int i = 0; i < cells(); i++) {
+				boolean lit = i == selected && i < all.size() || i == over;
+				Theme.panel(g, cellX(i) - 1, cellY(i) - 1, CELL + 2, CELL + 2, i == selected ? look().text : lit ? look().accent : look().line);
+				Theme.panel(g, cellX(i), cellY(i), CELL, CELL, i < all.size() ? 0xFF000000 | all.get(i) : look().control);
+				if (i < all.size()) continue;
+				g.fill(cellX(i) + 5, cellY(i) + 8, cellX(i) + 13, cellY(i) + 10, look().text);
+				g.fill(cellX(i) + 8, cellY(i) + 5, cellX(i) + 10, cellY(i) + 13, look().text);
+			}
+			if (over >= 0) g.setTooltipForNextFrame(Theme.styled(over < all.size() ? "Click to change, right click to remove" : "Add a color"), mx, my);
+			if (!open()) return;
+			int ty = bodyY() + 2;
+			Theme.text(g, "Color " + (selected + 1), x + 9, ty, look().subtext);
+			int right = x + w - 9;
+			for (String s : LINKS) {
+				right -= Theme.width(s);
+				Theme.text(g, s, right, ty, overLink(s, mx, my) ? look().accent : look().muted);
+				right -= 10;
+			}
+			picker.draw(g, x + 9, ty + 13, w - 18);
+		}
+
+		private static final List<String> LINKS = List.of("remove", "later", "earlier");
+
+		private boolean overLink(String link, double mx, double my) {
+			int right = x + w - 9;
+			for (String s : LINKS) {
+				int left = right - Theme.width(s);
+				if (s.equals(link)) return mx >= left - 3 && mx < right + 3 && my >= bodyY() && my < bodyY() + 12;
+				right = left - 10;
+			}
+			return false;
+		}
+
+		private void remove(int i) {
+			change(l -> l.remove(i));
+			if (selected >= i) selected--;
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int size = get.get().size();
+			int i = cellAt(mx, my);
+			if (i >= 0 && i < size) {
+				if (button == 1) remove(i);
+				else selected = selected == i ? -1 : i;
+			} else if (i == size) {
+				int next = size == 0 ? 0xFF7AA8 : get.get().get(size - 1);
+				change(l -> l.add(next));
+				selected = size;
+			} else if (open()) {
+				if (overLink("remove", mx, my)) {
+					remove(selected);
+				} else if (overLink("later", mx, my) || overLink("earlier", mx, my)) {
+					int to = Math.clamp(selected + (overLink("later", mx, my) ? 1 : -1), 0, size - 1);
+					change(l -> java.util.Collections.swap(l, selected, to));
+					selected = to;
+				} else if (my >= bodyY() + 14) {
+					picking = true;
+					picker.click(mx, my);
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public void drag(double mx, double my) {
+			if (picking) picker.drag(mx, my);
+		}
+
+		@Override
+		public void release() {
+			picking = false;
+			picker.release();
+		}
+	}
+
+	public interface Painter {
+		void draw(GuiGraphicsExtractor g, int x, int y, int w, int h);
+	}
+
+	/** One thing to pick. The name shows next to the mouse, unless it is null. Without a painter it is a plus. {@code click} gets the mouse button. */
+	public record Tile(String name, BooleanSupplier on, Painter paint, IntConsumer click) {
+	}
+
+	/** Things to pick from that say more as a picture than as a word. */
+	public static class Tiles extends Row {
+		private static final int GAP = 6;
+		private final int tw;
+		private final int th;
+		private final boolean captions;
+		private final List<Tile> tiles;
+
+		/** @param captions writes the name under every tile instead of only next to the mouse */
+		public Tiles(int tw, int th, boolean captions, List<Tile> tiles) {
+			super("", null);
+			this.tw = tw;
+			this.th = th;
+			this.captions = captions;
+			this.tiles = tiles;
+		}
+
+		private int stepY() {
+			return th + GAP + (captions ? 11 : 0);
+		}
+
+		private int columns() {
+			return Math.max(1, (w - 4 + GAP) / (tw + GAP));
+		}
+
+		@Override
+		public int height() {
+			return (tiles.size() + columns() - 1) / columns() * stepY() + 6;
+		}
+
+		private int left(int i) {
+			// Few tiles start on the left, a full row stands in the middle.
+			int row = columns() * (tw + GAP) - GAP;
+			return x + (w - row) / 2 + i % columns() * (tw + GAP);
+		}
+
+		private int top(int i) {
+			return y + 4 + i / columns() * stepY();
+		}
+
+		private int at(double mx, double my) {
+			for (int i = 0; i < tiles.size(); i++) {
+				if (mx >= left(i) && mx < left(i) + tw && my >= top(i) && my < top(i) + th) return i;
+			}
+			return -1;
+		}
+
+		@Override
+		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
+			if (look().background == 2) Theme.panel(g, x, y, w, height() - 2, Theme.card(look().card));
+			int over = at(mx, my);
+			for (int i = 0; i < tiles.size(); i++) {
+				Tile t = tiles.get(i);
+				int tx = left(i);
+				int ty = top(i);
+				boolean on = t.on.getAsBoolean();
+				if (on || i == over) Theme.panel(g, tx - 2, ty - 2, tw + 4, th + 4, on ? look().accent : look().muted);
+				g.fill(tx, ty, tx + tw, ty + th, look().control);
+				if (t.paint != null) {
+					t.paint.draw(g, tx, ty, tw, th);
+				} else {
+					g.fill(tx + tw / 2 - 5, ty + th / 2 - 1, tx + tw / 2 + 5, ty + th / 2 + 1, look().text);
+					g.fill(tx + tw / 2 - 1, ty + th / 2 - 5, tx + tw / 2 + 1, ty + th / 2 + 5, look().text);
+				}
+				if (captions) Theme.centered(g, Theme.cut(t.name, tw + GAP - 2), tx + tw / 2, ty + th + 3, on ? look().accent : look().subtext);
+			}
+			if (over >= 0 && !captions && tiles.get(over).name != null) g.setTooltipForNextFrame(Theme.styled(tiles.get(over).name), mx, my);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			int i = at(mx, my);
+			if (i >= 0) tiles.get(i).click.accept(button);
+			return i >= 0;
 		}
 	}
 
@@ -1014,6 +1407,7 @@ public final class Rows {
 		private final Supplier<List<InfoLine>> lines;
 		private List<InfoLine> cached;
 		private long cachedAt;
+		private int cachedW;
 
 		public Info(Supplier<List<InfoLine>> lines) {
 			super("", null);
@@ -1022,21 +1416,35 @@ public final class Rows {
 
 		private List<InfoLine> get() {
 			long now = System.currentTimeMillis();
-			if (cached == null || now - cachedAt > 200) {
-				cached = new ArrayList<>(lines.get());
+			if (cached == null || now - cachedAt > 200 || cachedW != w) {
+				cached = new ArrayList<>();
+				for (InfoLine l : lines.get()) wrap(l);
 				cachedAt = now;
+				cachedW = w;
 			}
 			return cached;
 		}
 
+		/** Sentences go on to a next line. Lines with a value on the right stay as they are. */
+		private void wrap(InfoLine l) {
+			if (!l.right.isEmpty() || l.click != null || l.icon != null || Theme.width(l.left) <= w - 18) {
+				cached.add(l);
+				return;
+			}
+			String indent = l.left.substring(0, l.left.length() - l.left.stripLeading().length());
+			for (String s : Theme.wrap(l.left.strip(), w - 18 - Theme.width(indent))) cached.add(InfoLine.of(indent + s, l.leftColor));
+		}
+
 		@Override
 		public int height() {
-			return Math.max(1, get().size()) * LINE + 13;
+			// With nothing to say it takes no room at all.
+			return get().isEmpty() ? 0 : get().size() * LINE + 13;
 		}
 
 		@Override
 		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
-			Theme.panel(g, x, y, w, height() - 3, look().card);
+			if (get().isEmpty()) return;
+			Theme.panel(g, x, y, w, height() - 3, Theme.card(look().card));
 			int yy = y + 6;
 			for (InfoLine l : get()) {
 				boolean over = l.click != null && mx >= x && mx < x + w && my >= yy - 2 && my < yy + LINE - 2;

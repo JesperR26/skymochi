@@ -1,37 +1,50 @@
 package dev.skymochi.gui;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.skymochi.Skymochi;
 import dev.skymochi.config.Config;
-import java.awt.image.BufferedImage;
+import dev.skymochi.config.Look;
+import dev.skymochi.cosmetics.CapeArt;
+import dev.skymochi.gui.Pictures.Picture;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.stream.Stream;
-import javax.imageio.ImageIO;
+import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
-import net.minecraft.util.Util;
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.system.MemoryStack;
-import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
-/** Custom menu background pictures, kept in config/skymochi/backgrounds. */
+/** Pictures behind the menu: the ones that come with the mod, and your own in config/skymochi/backgrounds. */
 public final class Backgrounds {
-	private static final Identifier TEXTURE = Identifier.fromNamespaceAndPath("skymochi", "menu_background");
-	private static String loaded = "";
-	private static boolean ok;
-	private static volatile boolean choosing;
-	private static int w;
-	private static int h;
+	/** Marks the ones that come with the mod, because no file can be called this. */
+	private static final String BUILT_IN = "preset:";
+	private static final Map<String, String> PRESETS = new LinkedHashMap<>();
+	private static final int MAX_SIZE = 1440;
+	private static final int THUMB_W = 96;
+	private static final int THUMB_H = 60;
+	private static final int SOFT = 12;
+
+	static {
+		PRESETS.put(BUILT_IN + "wasbever", "Mokerdikke Wasbever");
+		PRESETS.put(BUILT_IN + "galaxy", "Galaxy");
+		PRESETS.put(BUILT_IN + "aurora", "Northern Lights");
+		PRESETS.put(BUILT_IN + "mountains", "Misty Mountains");
+		PRESETS.put(BUILT_IN + "sunset", "Sunset");
+		PRESETS.put(BUILT_IN + "cherry", "Cherry Blossom");
+		PRESETS.put(BUILT_IN + "ocean", "Ocean");
+	}
+
+	private record Loaded(Identifier id, int w, int h) {
+	}
+
+	private static final Map<String, Loaded> READY = new HashMap<>();
+	private static final Map<String, Boolean> ASKED = new HashMap<>();
+	/** The large picture in use. Only one is kept in memory. */
+	private static String shown = "";
 
 	private Backgrounds() {
 	}
@@ -40,116 +53,136 @@ public final class Backgrounds {
 		return Config.dir().resolve("backgrounds");
 	}
 
-	private static boolean isImage(Path p) {
-		String n = p.getFileName().toString().toLowerCase(Locale.ROOT);
-		return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg");
-	}
-
+	/** Every picture there is, own ones first. */
 	public static List<String> list() {
-		List<String> out = new ArrayList<>();
-		if (Files.isDirectory(dir())) {
-			try (Stream<Path> s = Files.list(dir())) {
-				s.filter(Backgrounds::isImage).map(p -> p.getFileName().toString()).sorted().forEach(out::add);
-			} catch (IOException e) {
-				Skymochi.LOGGER.warn("Could not list backgrounds", e);
-			}
-		}
+		List<String> out = new ArrayList<>(Pictures.in(dir()));
+		out.addAll(PRESETS.keySet());
 		return out;
 	}
 
-	/** Copies a dropped picture into the folder and returns its name, or null when it is not a picture. */
-	public static String add(Path file) {
-		if (!isImage(file) || !Files.isRegularFile(file)) return null;
-		try {
-			Files.createDirectories(dir());
-			Path target = dir().resolve(file.getFileName().toString());
-			if (!file.toAbsolutePath().equals(target.toAbsolutePath())) Files.copy(file, target, StandardCopyOption.REPLACE_EXISTING);
-			loaded = "";
-			return target.getFileName().toString();
-		} catch (IOException e) {
-			Skymochi.LOGGER.warn("Could not add background {}", file, e);
-			return null;
-		}
+	public static boolean isPreset(String name) {
+		return PRESETS.containsKey(name);
+	}
+
+	public static String title(String name) {
+		return PRESETS.getOrDefault(name, name);
+	}
+
+	/** Shows a picture that is already in the list. */
+	public static void select(String name) {
+		Look l = Theme.look();
+		l.image = name;
+		l.background = 2;
+		// The caption at the bottom belongs to it.
+		l.imageFit = name.equals(BUILT_IN + "wasbever") ? 1 : 0;
+		l.imageX = l.imageY = 50;
 	}
 
 	/** Adds a picture and shows it right away. */
 	public static boolean use(Path file) {
-		String name = add(file);
+		String name = Pictures.copyInto(dir(), file);
 		if (name == null) return false;
-		Theme.look().image = name;
-		Theme.look().background = 2;
+		READY.keySet().removeIf(k -> k.endsWith("/" + name));
+		ASKED.keySet().removeIf(k -> k.endsWith("/" + name));
+		select(name);
 		return true;
 	}
 
-	/** Opens the file window of the system. It blocks until it is closed, so only macOS, which insists on it, gets it on the game thread. */
-	public static void choose(MainScreen screen) {
-		if (choosing) return;
-		choosing = true;
-		Runnable ask = () -> {
-			String picked = null;
-			try (MemoryStack stack = MemoryStack.stackPush()) {
-				PointerBuffer types = stack.mallocPointer(3);
-				for (String t : List.of("*.png", "*.jpg", "*.jpeg")) types.put(stack.UTF8(t));
-				types.flip();
-				picked = TinyFileDialogs.tinyfd_openFileDialog("Choose a background picture", null, types, "Pictures", false);
-			} catch (RuntimeException | LinkageError e) {
-				Skymochi.LOGGER.warn("Could not open the file window", e);
-			}
-			String file = picked;
-			Minecraft.getInstance().execute(() -> {
-				choosing = false;
-				if (file != null && use(Path.of(file))) screen.refresh();
-			});
-		};
-		if (Util.getPlatform() == Util.OS.OSX) {
-			ask.run();
-		} else {
-			Thread t = new Thread(ask, "SkyMochi file window");
-			t.setDaemon(true);
-			t.start();
-		}
-	}
-
-	private static NativeImage read(Path p) throws IOException {
-		if (p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".png")) {
-			try (InputStream in = Files.newInputStream(p)) {
-				return NativeImage.read(in);
-			}
-		}
-		BufferedImage img = ImageIO.read(p.toFile());
-		if (img == null) throw new IOException("Not a readable picture");
-		NativeImage out = new NativeImage(img.getWidth(), img.getHeight(), false);
-		for (int y = 0; y < img.getHeight(); y++) {
-			for (int x = 0; x < img.getWidth(); x++) out.setPixel(x, y, img.getRGB(x, y));
-		}
-		return out;
-	}
-
-	private static void ensure(String name) {
-		if (name.equals(loaded)) return;
-		loaded = name;
-		ok = false;
-		Path p = dir().resolve(name);
-		if (name.isEmpty() || !Files.exists(p)) return;
+	public static void remove(String name) {
 		try {
-			NativeImage img = read(p);
-			w = img.getWidth();
-			h = img.getHeight();
-			Minecraft.getInstance().getTextureManager().register(TEXTURE, new DynamicTexture(() -> "SkyMochi background", img));
-			ok = true;
-		} catch (Exception e) {
-			Skymochi.LOGGER.warn("Could not load background {}", name, e);
+			if (!isPreset(name)) Files.deleteIfExists(dir().resolve(name));
+		} catch (IOException e) {
+			Skymochi.LOGGER.warn("Could not remove background {}", name, e);
 		}
+		if (Theme.look().image.equals(name)) select(BUILT_IN + "wasbever");
 	}
 
-	/** Fills the rectangle with the picture, cropping instead of stretching. Returns false when there is no picture. */
-	public static boolean draw(GuiGraphicsExtractor g, String name, int x, int y, int width, int height, int alpha) {
-		ensure(name);
-		if (!ok) return false;
-		float scale = Math.max((float) width / w, (float) height / h);
+	private static Picture read(String name) throws IOException {
+		if (!isPreset(name)) return Pictures.read(dir().resolve(name));
+		if (name.endsWith("wasbever")) return Pictures.bundled("wasbever.jpg");
+		return CapeArt.wide(name.substring(BUILT_IN.length()), 640, 400);
+	}
+
+	/** The picture under a key once it is there. The first letter tells the size: b big, t thumbnail, s soft. */
+	private static Loaded get(char size, String name) {
+		String key = size + "/" + name;
+		Loaded l = READY.get(key);
+		if (l != null || name.isEmpty() || ASKED.putIfAbsent(key, true) != null) return l;
+		Pictures.later(() -> {
+			try {
+				Picture p = read(name);
+				double all = Math.max(p.w(), p.h());
+				Picture out = switch (size) {
+					case 't' -> {
+						double s = Math.min((double) p.w() / THUMB_W, (double) p.h() / THUMB_H);
+						yield Pictures.cut(p, (p.w() - THUMB_W * s) / 2, (p.h() - THUMB_H * s) / 2, THUMB_W * s, THUMB_H * s, THUMB_W, THUMB_H, 0xFF000000);
+					}
+					case 's' -> soft(p);
+					default -> all <= MAX_SIZE ? p : Pictures.cut(p, 0, 0, p.w(), p.h(), (int) (p.w() * MAX_SIZE / all), (int) (p.h() * MAX_SIZE / all), 0xFF000000);
+				};
+				var image = out.toNative();
+				Minecraft.getInstance().execute(() -> {
+					Identifier id = Identifier.fromNamespaceAndPath("skymochi", "background/" + size + "/" + Integer.toHexString(name.hashCode()));
+					Minecraft.getInstance().getTextureManager().register(id, new Pictures.Smooth("SkyMochi background", image));
+					READY.put(key, new Loaded(id, out.w(), out.h()));
+				});
+			} catch (IOException | RuntimeException e) {
+				Skymochi.LOGGER.warn("Could not load background {}: {}", name, e.toString());
+			}
+		});
+		return null;
+	}
+
+	/** A tiny copy, which stretches into a soft backdrop. */
+	private static Picture soft(Picture p) {
+		return Pictures.cut(p, 0, 0, p.w(), p.h(), SOFT, SOFT, 0xFF000000);
+	}
+
+	/** Fills the rectangle with a picture, cropped around the chosen spot. */
+	private static void fill(GuiGraphicsExtractor g, Loaded p, int x, int y, int width, int height, int color) {
+		Look l = Theme.look();
+		float scale = Math.max((float) width / p.w, (float) height / p.h);
 		int srcW = Math.max(1, Math.round(width / scale));
 		int srcH = Math.max(1, Math.round(height / scale));
-		g.blit(RenderPipelines.GUI_TEXTURED, TEXTURE, x, y, (w - srcW) / 2.0F, (h - srcH) / 2.0F, width, height, srcW, srcH, w, h, Theme.withAlpha(-1, alpha));
+		g.blit(RenderPipelines.GUI_TEXTURED, p.id, x, y, (p.w - srcW) * l.imageX / 100.0F, (p.h - srcH) * l.imageY / 100.0F, width, height, srcW, srcH, p.w, p.h, color);
+	}
+
+	/**
+	 * Draws the chosen picture. With "whole picture" it stands in the part right of {@code left}, on a blurred copy of
+	 * itself. Returns false when there is nothing to draw yet.
+	 */
+	public static boolean draw(GuiGraphicsExtractor g, String name, int x, int y, int width, int height, int left, int alpha) {
+		Loaded p = get('b', name);
+		if (p == null) return false;
+		if (!name.equals(shown)) {
+			forget('b', shown);
+			forget('s', shown);
+			shown = name;
+		}
+		int color = Theme.withAlpha(-1, alpha);
+		if (Theme.look().imageFit == 0) {
+			fill(g, p, x, y, width, height, color);
+			return true;
+		}
+		Loaded soft = get('s', name);
+		if (soft != null) g.blit(RenderPipelines.GUI_TEXTURED, soft.id, x, y, 0, 0, width, height, soft.w, soft.h, soft.w, soft.h, color);
+		int room = width - left;
+		float scale = Math.min((float) room / p.w, (float) height / p.h);
+		int w = Math.round(p.w * scale);
+		int h = Math.round(p.h * scale);
+		g.blit(RenderPipelines.GUI_TEXTURED, p.id, x + left + (room - w) * Theme.look().imageX / 100, y + (height - h) * Theme.look().imageY / 100, 0, 0, w, h, p.w, p.h, p.w, p.h, color);
 		return true;
+	}
+
+	private static void forget(char size, String name) {
+		ASKED.remove(size + "/" + name);
+		Loaded old = READY.remove(size + "/" + name);
+		if (old != null) Minecraft.getInstance().getTextureManager().release(old.id);
+	}
+
+	/** Draws a small version, for in a list. */
+	public static void thumbnail(GuiGraphicsExtractor g, String name, int x, int y, int w, int h) {
+		Loaded t = get('t', name);
+		if (t != null) g.blit(RenderPipelines.GUI_TEXTURED, t.id, x, y, 0, 0, w, h, t.w, t.h, t.w, t.h, -1);
 	}
 }

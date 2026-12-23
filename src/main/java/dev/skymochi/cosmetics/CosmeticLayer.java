@@ -2,6 +2,7 @@ package dev.skymochi.cosmetics;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.skymochi.config.Config;
 import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
@@ -54,17 +55,15 @@ public class CosmeticLayer extends RenderLayer<AvatarRenderState, PlayerModel> {
 	}
 
 	private static void cape(PoseStack pose, SubmitNodeCollector out, int light, Outfit o, float[] p) {
-		Capes.Cape cape = Capes.get(o.cape);
-		if (cape == null) return;
-		CapeArt.Texture art = CapeArt.get(cape, o.capeColor1, o.capeColor2);
+		Capes.Look look = o.cape.equals(OwnCapes.ID) ? Capes.Look.PICTURE : Capes.get(o.cape).look();
+		CapeArt.Texture art = CapeArt.of(o, o == Config.get().cosmetics.own);
 		float[] n = normals(p);
-		boolean portal = cape.look() == Capes.Look.PORTAL || cape.look() == Capes.Look.GATEWAY;
-		if (portal) {
-			out.submitCustomGeometry(pose, cape.look() == Capes.Look.PORTAL ? RenderTypes.endPortal() : RenderTypes.endGateway(), (at, buffer) -> new Sheet(at, buffer, p, n, null, 0, true).draw());
+		if (look == Capes.Look.PORTAL || look == Capes.Look.GATEWAY) {
+			out.submitCustomGeometry(pose, look == Capes.Look.PORTAL ? RenderTypes.endPortal() : RenderTypes.endGateway(), (at, buffer) -> new Sheet(at, buffer, p, n, null, 0, true).draw());
 			return;
 		}
 		if (art == null) return;
-		boolean glow = cape.look() == Capes.Look.GLOWING;
+		boolean glow = look == Capes.Look.GLOWING;
 		RenderType type = RenderTypes.entityCutout(art.id());
 		out.submitCustomGeometry(pose, type, (at, buffer) -> new Sheet(at, buffer, p, n, art, glow ? LightCoordsUtil.FULL_BRIGHT : light, false).draw());
 	}
