@@ -51,6 +51,9 @@ public class Config {
 	public boolean armorHudFlash = true;
 	public boolean armorHudHideInScreens = true;
 
+	/** Draws the held item on the screen in third person too. */
+	public boolean heldItemInThirdPerson = true;
+
 	// Overdue tracker
 	public int trackerLines = 5;
 	public int magicFind = 0;

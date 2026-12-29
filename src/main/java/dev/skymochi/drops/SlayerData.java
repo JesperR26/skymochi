@@ -1,8 +1,6 @@
 package dev.skymochi.drops;
 
 import com.google.gson.reflect.TypeToken;
-import dev.skymochi.core.ItemNames;
-import dev.skymochi.core.Prices;
 import dev.skymochi.core.Resources;
 import dev.skymochi.core.Txt;
 import java.util.ArrayList;
@@ -25,7 +23,18 @@ public final class SlayerData {
 	private SlayerData() {
 	}
 
-	public record Drop(String id, String name, double chance) {
+	/**
+	 * @param price id in the price list, when it is not the same as {@code id}
+	 * @param amount how many drop at once on average, or 0 for one
+	 */
+	public record Drop(String id, String name, double chance, String price, double amount) {
+		public String priceId() {
+			return price == null ? id : price;
+		}
+
+		public double count() {
+			return amount <= 0 ? 1 : amount;
+		}
 	}
 
 	public record Boss(String id, String boss, int tier, List<Drop> drops) {
@@ -51,13 +60,6 @@ public final class SlayerData {
 	public static double meterXp(String boss, String id) {
 		bosses();
 		return meter.getOrDefault(boss, Map.of()).getOrDefault(id, 0.0);
-	}
-
-	/** Some drops are listed without the level that prices need. */
-	public static String priceId(Drop d) {
-		if (Prices.get(d.id) > 0) return d.id;
-		String id = ItemNames.id(d.name);
-		return id.isEmpty() ? d.id : id;
 	}
 
 	public static Boss find(String name, int tier) {
@@ -97,7 +99,12 @@ public final class SlayerData {
 		return out;
 	}
 
-	/** Coins to start a quest. Vampire quests cost motes, not coins. */
+	/** Magic Find does nothing for drops above 5%, and nothing at all in the Rift. */
+	public static double withMagicFind(String boss, double chance, double multiplier) {
+		return chance > 0.05 || boss.startsWith("Riftstalker") ? chance : Math.min(1, chance * multiplier);
+	}
+
+	/** Coins to start a quest without any discount. Vampire quests cost motes, not coins. */
 	public static int cost(String boss, int tier) {
 		if (boss.startsWith("Riftstalker")) return 0;
 		int[] t = boss.startsWith("Inferno") ? COST_BLAZE : COST;

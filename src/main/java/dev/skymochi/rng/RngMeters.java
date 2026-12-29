@@ -38,14 +38,29 @@ public final class RngMeters {
 		public double required;
 		/** Coins the drop adds to its chest. */
 		public double cost;
+		/** How many drop at once on average. */
+		public double amount = 1;
+		/** Whether Magic Find does nothing for it. */
+		public transient boolean fixed;
 
 		public double profit(ToDoubleFunction<String> price) {
-			return Math.max(0, price.applyAsDouble(id) - cost);
+			return Math.max(0, price.applyAsDouble(id) * amount - cost);
+		}
+
+		/** Chance per run without the meter, with Magic Find. */
+		double chance(double multiplier) {
+			return Math.min(1, fixed ? odds : odds * multiplier);
 		}
 	}
 
-	/** One item you could select. {@code extra} is what selecting it adds to every run in the long run. */
-	public record Choice(String name, Item item, double profit, double extra, double runs) {
+	/**
+	 * One item you could select.
+	 *
+	 * @param extra coins that selecting it adds to every run in the long run
+	 * @param runs runs per drop in the long run
+	 * @param next runs until the next one, counted from how full the meter is now
+	 */
+	public record Choice(String name, Item item, double profit, double extra, double runs, double next) {
 	}
 
 	public static class Meter {
@@ -118,12 +133,19 @@ public final class RngMeters {
 		Meter m = new Meter();
 		for (SlayerData.Drop d : b.drops()) {
 			Item i = new Item();
-			i.id = SlayerData.priceId(d);
+			i.id = d.priceId();
+			i.amount = d.count();
 			i.odds = d.chance();
+			i.fixed = SlayerData.withMagicFind(b.boss(), d.chance(), 2) <= d.chance();
 			i.required = SlayerData.meterXp(b.boss(), d.id());
 			m.items.put(d.name(), i);
 		}
-		return withProgress(m, b.boss());
+		Meter seen = withProgress(m, b.boss());
+		// The menu lists the drops of every tier, but a lower tier does not give them all.
+		for (SlayerData.Drop d : SlayerData.dropsFor(b.boss()).values()) {
+			if (b.drops().stream().noneMatch(x -> x.id().equals(d.id()))) seen.items.entrySet().removeIf(e -> e.getKey().equals(d.name()) || e.getValue().id.equals(d.priceId()));
+		}
+		return seen;
 	}
 
 	private static Meter withProgress(Meter m, String key) {
@@ -133,7 +155,9 @@ public final class RngMeters {
 		m.selected = seen.selected;
 		// Drops newer than this version of the mod only exist in what the menu showed.
 		seen.items.forEach((name, i) -> {
-			if (find(m, name, i.id) == null) m.items.put(name, i);
+			String known = find(m, name, i.id);
+			if (known == null) m.items.put(name, i);
+			else if (m.items.get(known).required <= 0) m.items.get(known).required = i.required;
 		});
 		String known = find(m, seen.selected, "");
 		if (known != null) m.selected = known;
@@ -155,14 +179,18 @@ public final class RngMeters {
 	 * meter guarantees the drop, and the meter starts over after it.
 	 */
 	public static double selectedRate(double odds, double runsToFill) {
-		if (runsToFill <= 0) return odds;
+		return runsToFill <= 0 ? odds : 1 / runsUntil(odds, runsToFill, 0);
+	}
+
+	/** Average runs until the drop when the meter already holds {@code done} runs. */
+	public static double runsUntil(double odds, double runsToFill, double done) {
 		double runs = 0;
 		double without = 1;
-		for (int i = 0; i < runsToFill && without > 1e-6; i++) {
+		for (double i = done; i < runsToFill && without > 1e-6; i++) {
 			runs += without;
 			without *= 1 - Math.min(1, odds * (1 + 2 * i / runsToFill));
 		}
-		return 1 / (runs + without);
+		return runs + without;
 	}
 
 	/** What each item would add per run when selected, best first. */
@@ -170,9 +198,10 @@ public final class RngMeters {
 		List<Choice> out = new ArrayList<>();
 		m.items.forEach((name, i) -> {
 			if (i.required <= 0) return;
-			double odds = Math.min(1, i.odds * multiplier);
+			double odds = i.chance(multiplier);
 			double rate = selectedRate(odds, i.required / perRun);
-			out.add(new Choice(name, i, i.profit(price), (rate - odds) * i.profit(price), 1 / rate));
+			// The XP stays when you select something else, so it counts for every item.
+			out.add(new Choice(name, i, i.profit(price), (rate - odds) * i.profit(price), 1 / rate, runsUntil(odds, i.required / perRun, m.stored / perRun)));
 		});
 		out.sort(java.util.Comparator.comparingDouble(Choice::extra).reversed());
 		return out;
@@ -183,7 +212,7 @@ public final class RngMeters {
 		double sum = 0;
 		for (Map.Entry<String, Item> e : m.items.entrySet()) {
 			Item i = e.getValue();
-			double odds = Math.min(1, i.odds * multiplier);
+			double odds = i.chance(multiplier);
 			if (e.getKey().equals(selected) && i.required > 0) odds = selectedRate(odds, i.required / perRun);
 			sum += odds * i.profit(price);
 		}
@@ -268,7 +297,7 @@ public final class RngMeters {
 	/** Average coins of the next run, with the meter as full as it is now. */
 	public static double value(Meter m, ToDoubleFunction<String> price, double multiplier) {
 		double sum = 0;
-		for (Map.Entry<String, Item> e : m.items.entrySet()) sum += Math.min(1, boosted(e.getValue(), m, e.getKey()) * multiplier) * e.getValue().profit(price);
+		for (Map.Entry<String, Item> e : m.items.entrySet()) sum += Math.min(1, boosted(e.getValue(), m, e.getKey()) * (e.getValue().fixed ? 1 : multiplier)) * e.getValue().profit(price);
 		return sum;
 	}
 
@@ -397,8 +426,8 @@ public final class RngMeters {
 		return id.equals("ENCHANTED_BOOK") ? "" : id;
 	}
 
-	/** Chat when an item is selected, and after each slayer boss: "RNG Meter - 12,000 Stored XP". */
-	public static void onChat(String text, String slayerBoss) {
+	/** Chat when an item is selected, and after each slayer boss: "RNG Meter - 12,000 Stored XP". Returns that XP, or -1. */
+	public static double onChat(String text, String slayerBoss) {
 		Matcher set = SET.matcher(text);
 		if (set.matches()) {
 			Matcher f = FLOOR.matcher(set.group(1));
@@ -406,16 +435,18 @@ public final class RngMeters {
 			if (f.find()) {
 				key = dungeonKey(f.group(1) != null ? f.group(1) : f.group(2));
 			} else if (key.startsWith("Catacombs")) {
-				if (lastFloor.isEmpty()) return;
+				if (lastFloor.isEmpty()) return -1;
 				key = dungeonKey(lastFloor);
 			}
 			data.meters.computeIfAbsent(key, k -> new Meter()).selected = set.group(2).trim();
 			save();
-			return;
+			return -1;
 		}
 		Matcher m = STORED.matcher(text);
-		if (!m.find() || slayerBoss == null) return;
-		data.meters.computeIfAbsent(slayerBoss, k -> new Meter()).stored = Txt.num(m.group(1));
+		if (!m.find() || slayerBoss == null) return -1;
+		double stored = Txt.num(m.group(1));
+		data.meters.computeIfAbsent(slayerBoss, k -> new Meter()).stored = stored;
 		save();
+		return stored;
 	}
 }

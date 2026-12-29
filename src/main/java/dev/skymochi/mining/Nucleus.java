@@ -113,11 +113,11 @@ public final class Nucleus {
 	}
 
 	public static double runSeconds() {
-		return runs.mean();
+		return runs.typical();
 	}
 
 	public static double runsPerHour() {
-		return runs.size() == 0 ? 0 : 3600 / runs.mean();
+		return runs.size() == 0 ? 0 : 3600 / runs.typical();
 	}
 
 	public static double commonLoot() {

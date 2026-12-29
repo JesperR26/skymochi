@@ -90,6 +90,8 @@ final class OverdueTab extends Tab {
 		Set<String> tracked = c.trackedDropsOrDefault();
 		for (Map.Entry<String, SlayerData.Drop> e : SlayerData.dropsFor(bosses.get(shown())).entrySet()) {
 			SlayerData.Drop d = e.getValue();
+			// Nobody waits for what drops every few bosses.
+			if (d.chance() > 0.05) continue;
 			String id = e.getKey();
 			rows.add(new Rows.DropRow(d.name(), () -> describe(id, d), () -> tracked.contains(id), v -> {
 				if (v) tracked.add(id);
@@ -101,7 +103,7 @@ final class OverdueTab extends Tab {
 	private static String describe(String id, SlayerData.Drop d) {
 		DropTracker.Counter n = DropTracker.data().counters.get(id);
 		String s = "1 in " + Txt.commas(1 / DropTracker.chance(d));
-		double price = Prices.sell(SlayerData.priceId(d));
+		double price = Prices.sell(d.priceId()) * d.count();
 		if (price > 0) s += " · " + Txt.compact(price);
 		if (n == null) return s;
 		s += " · " + Txt.commas(n.kills) + " kills since last";

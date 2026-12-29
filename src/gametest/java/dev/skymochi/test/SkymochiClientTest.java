@@ -11,6 +11,7 @@ import dev.skymochi.cosmetics.Names;
 import dev.skymochi.cosmetics.Outfit;
 import dev.skymochi.cosmetics.Sharing;
 import dev.skymochi.drops.DropTracker;
+import dev.skymochi.drops.SlayerData;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.TrophyLog;
 import dev.skymochi.gui.Backgrounds;
@@ -108,6 +109,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				fishing();
 				pets();
 				zoom();
+				thirdPerson();
 				cosmetics();
 			}
 			if (!part.equals("features")) {
@@ -279,8 +281,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		checkClient("the purse is read", () -> Sky.purse() == 1_000_000);
 		checkClient("a slayer quest is a slayer session", () -> SessionEngine.activity() == Activity.SLAYER);
 		chat("  §a§lSLAYER QUEST STARTED!");
-		c.waitTicks(40);
-		sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,050,000", "§fSlayer Quest", "§5Voidgloom Seraph IV", "§eSlay the boss!");
+		c.waitTicks(5);
+		sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §6952,000", "§fSlayer Quest", "§5Voidgloom Seraph IV", "§7(§e12§7/§c22 Kills)");
+		c.waitTicks(60);
+		checkClient("the discount on the quest is seen", () -> SessionEngine.session(Activity.SLAYER).costs == 48_000 && Math.abs(SlayerTracker.discount() - 0.04) < 1e-9);
+		sidebar("§7Late Winter 1st", " §7⏣ §dVoid Sepulture", "Purse: §61,002,000", "§fSlayer Quest", "§5Voidgloom Seraph IV", "§eSlay the boss!");
 		c.waitTicks(40);
 		actionBar("§c5,000/5,000❤     §3+207.5 Combat (5,183,244/0)     §b500/500✎");
 		chat("  §a§lSLAYER QUEST COMPLETE!");
@@ -291,6 +296,18 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		tab("Area: The End", "Profile: Mango", " Magic Find: ✯250", " Pet Growth: 74", "Pet:", " [Lvl 100] Enderman");
 		checkClient("magic find follows the tab list", () -> DropTracker.magicFind() == 250);
 		checkClient("spawn and kill are timed", () -> SlayerTracker.spawnSeconds() > 1 && SlayerTracker.killSeconds() > 1);
+		checkClient("mob coins count for this boss only", () -> SlayerTracker.otherLoot(SlayerData.find("Voidgloom Seraph", 4)) == 50_000
+			&& SlayerTracker.otherLoot(SlayerData.find("Sven Packmaster", 4)) == 0);
+		chat("  §d§lRNG Meter §f- §d12,000 Stored XP");
+		chat("  §a§lSLAYER QUEST STARTED!");
+		c.waitTicks(60);
+		chat("  §c§lSLAYER QUEST FAILED!");
+		chat("  §a§lSLAYER QUEST STARTED!");
+		c.waitTicks(60);
+		chat("  §a§lSLAYER QUEST COMPLETE!");
+		chat("  §d§lRNG Meter §f- §d12,625 Stored XP");
+		checkClient("a failed quest is paid for too", () -> SlayerTracker.questsPerBoss(SlayerData.find("Voidgloom Seraph", 4)) == 1.5);
+		checkClient("bonus slayer XP is learned", () -> SlayerTracker.meterXp(SlayerData.find("Voidgloom Seraph", 4)) == 625);
 		checkClient("combat xp is counted", () -> Skills.perHour("Combat") > 0);
 		c.runOnClient(mc -> {
 			for (int i = 0; i < 400; i++) SessionEngine.tick(mc);
@@ -504,6 +521,29 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.waitTicks(20);
 		checkClient("without Etherwarp there is no zoom", () -> !Zoom.active());
 		c.getInput().releaseKey(o -> o.keyShift);
+	}
+
+	/** The held item stays on the screen when you look at yourself. */
+	private void thirdPerson() {
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SWORD, "§dHeroic Aspect of the End", "ASPECT_OF_THE_END", t -> {
+		}));
+		c.waitTicks(20);
+		for (CameraType type : CameraType.values()) {
+			c.runOnClient(mc -> mc.options.setCameraType(type));
+			c.waitTicks(5);
+			shot("camera-" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
+		}
+		c.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			Config.get().heldItemInThirdPerson = false;
+		});
+		c.waitTicks(5);
+		shot("camera-switched-off");
+		c.runOnClient(mc -> Config.get().heldItemInThirdPerson = true);
+		hold(ItemStack.EMPTY);
+		c.waitTicks(20);
+		shot("camera-empty-hand");
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 	}
 
 	private static Outfit outfit(java.util.function.Consumer<Outfit> change) {

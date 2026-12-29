@@ -94,7 +94,7 @@ class RngMetersTest {
 		java.util.function.ToDoubleFunction<String> price = id -> prices.getOrDefault(id, 0.0);
 		RngMeters.Meter m = RngMeters.dungeon("M7");
 		double base = RngMeters.average(m, "", price, 1, DungeonDrops.S_PLUS) - 2e6;
-		MeterProfit p = new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, price, 1, DungeonDrops.S_PLUS), base, 0, DungeonDrops.S_PLUS, 1);
+		MeterProfit p = new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, price, 1, DungeonDrops.S_PLUS), base, 2e6, 0, DungeonDrops.S_PLUS, 1);
 		RngMeters.Choice c = p.find("Necron's Handle");
 		assertEquals(RngMeters.average(m, "Necron's Handle", price, 1, DungeonDrops.S_PLUS) - 2e6, p.perRun(c), 1);
 		assertTrue(p.text(c).endsWith(" per run"), p.text(c));
@@ -102,10 +102,10 @@ class RngMetersTest {
 
 	@Test
 	void showsLossesPerHour() {
-		RngMeters.Choice c = new RngMeters.Choice("Rock", new RngMeters.Item(), 0, 0, 1);
+		RngMeters.Choice c = new RngMeters.Choice("Rock", new RngMeters.Item(), 0, 0, 1, 1);
 		RngMeters.Meter m = new RngMeters.Meter();
-		assertEquals("-3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), -100_000, 30, 1, 1).text(c));
-		assertEquals("+3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), 100_000, 30, 1, 1).text(c));
+		assertEquals("-3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), -100_000, 0, 30, 1, 1).text(c));
+		assertEquals("+3.00M/h", new MeterProfit("boss", "bosses", m, List.of(c), 100_000, 0, 30, 1, 1).text(c));
 	}
 
 	@Test
@@ -116,5 +116,31 @@ class RngMetersTest {
 		m.items.put("Book", i);
 		MeterProfit p = MeterProfit.other(m);
 		assertEquals("0 per 1k XP", p.text(p.choices().getFirst()));
+	}
+
+	@Test
+	void waitingForAnItemAddsUpToTheSameProfit() {
+		var prices = java.util.Map.of("NECRON_HANDLE", 500e6, "RECOMBOBULATOR_3000", 8e6);
+		java.util.function.ToDoubleFunction<String> price = id -> prices.getOrDefault(id, 0.0);
+		RngMeters.Meter m = RngMeters.dungeon("M7");
+		double base = RngMeters.average(m, "", price, 1, DungeonDrops.S_PLUS) - 2e6;
+		MeterProfit p = new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, price, 1, DungeonDrops.S_PLUS), base, 2e6, 10, DungeonDrops.S_PLUS, 1);
+		RngMeters.Choice c = p.find("Necron's Handle");
+		MeterProfit.Until u = p.until(c);
+		assertEquals(p.perRun(c), u.total() / u.runs(), 1);
+		assertEquals(u.runs() * 2e6, u.costs(), 1);
+	}
+
+	@Test
+	void aFullerMeterMeansAShorterWait() {
+		assertEquals(RngMeters.runsUntil(0.001, 1000, 0), 1 / RngMeters.selectedRate(0.001, 1000), 1e-9);
+		assertTrue(RngMeters.runsUntil(0.001, 1000, 500) < RngMeters.runsUntil(0.001, 1000, 0));
+		assertEquals(1, RngMeters.runsUntil(0.001, 1000, 1000), 1e-9, "a full meter gives it on the next boss");
+	}
+
+	@Test
+	void lowerTiersOnlyCountWhatTheyDrop() {
+		var third = RngMeters.slayer(SlayerData.find("Revenant Horror", 3));
+		assertTrue(!third.items.containsKey("Warden Heart") && third.items.containsKey("Revenant Flesh"));
 	}
 }

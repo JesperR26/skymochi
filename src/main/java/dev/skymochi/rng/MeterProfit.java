@@ -20,12 +20,20 @@ import java.util.Map;
  * @param units what fills the meter, such as "bosses"
  * @param choices every item, best first
  * @param base coins per run with nothing selected
+ * @param cost what every run costs you, already taken off {@code base}
  * @param runsPerHour your own speed, or 0 before it is measured
  * @param xp meter XP of one run, or 0 when that is not known
  */
-public record MeterProfit(String unit, String units, RngMeters.Meter meter, List<RngMeters.Choice> choices, double base, double runsPerHour, double xp, double multiplier) {
+public record MeterProfit(String unit, String units, RngMeters.Meter meter, List<RngMeters.Choice> choices, double base, double cost, double runsPerHour, double xp, double multiplier) {
 	private static final long KEEP_MS = 500;
 	private static final Map<String, Cached> CACHE = new HashMap<>();
+
+	/** From now until the item drops, with average luck. {@code others} is all other loot along the way. */
+	public record Until(double runs, double costs, double others, double item) {
+		public double total() {
+			return item + others - costs;
+		}
+	}
 
 	private record Cached(MeterProfit value, long at) {
 	}
@@ -43,17 +51,18 @@ public record MeterProfit(String unit, String units, RngMeters.Meter meter, List
 	public static MeterProfit slayer(SlayerData.Boss b) {
 		return cached(b.label(), () -> {
 			RngMeters.Meter m = RngMeters.slayer(b);
-			double luck = SlayerTracker.magicFind();
+			double luck = SlayerTracker.magicFind(b);
 			double xp = SlayerTracker.meterXp(b);
-			return new MeterProfit("boss", "bosses", m, RngMeters.choices(m, Prices::sell, luck, xp), SlayerTracker.profitPerBoss(b, ""), SlayerTracker.bossesPerHour(b.label()), xp, luck);
+			return new MeterProfit("boss", "bosses", m, RngMeters.choices(m, Prices::sell, luck, xp), SlayerTracker.profitPerBoss(b, ""), SlayerTracker.costPerBoss(b),
+				SlayerTracker.bossesPerHour(b.label()), xp, luck);
 		});
 	}
 
 	public static MeterProfit dungeon(String floor) {
 		return cached(floor, () -> {
 			RngMeters.Meter m = RngMeters.dungeon(floor);
-			return new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, Prices::sell, 1, DungeonDrops.S_PLUS), DungeonTracker.profitPerRun(floor, ""), DungeonTracker.runsPerHour(floor),
-				DungeonDrops.S_PLUS, 1);
+			return new MeterProfit("run", "S+ runs", m, RngMeters.choices(m, Prices::sell, 1, DungeonDrops.S_PLUS), DungeonTracker.profitPerRun(floor, ""), DungeonTracker.extrasPerRun(),
+				DungeonTracker.runsPerHour(floor), DungeonDrops.S_PLUS, 1);
 		});
 	}
 
@@ -62,7 +71,7 @@ public record MeterProfit(String unit, String units, RngMeters.Meter meter, List
 		RngMeters.Meter m = RngMeters.get(Nucleus.METER);
 		if (m == null || m.items.isEmpty()) return null;
 		return cached(Nucleus.METER, () -> new MeterProfit("run", "runs", m, RngMeters.choices(m, Prices::sell, 1, Nucleus.METER_XP),
-			Nucleus.commonLoot() + RngMeters.average(m, "", Prices::sell, 1, Nucleus.METER_XP), Nucleus.runsPerHour(), Nucleus.METER_XP, 1));
+			Nucleus.commonLoot() + RngMeters.average(m, "", Prices::sell, 1, Nucleus.METER_XP), 0, Nucleus.runsPerHour(), Nucleus.METER_XP, 1));
 	}
 
 	/** Meters without a known run, such as experiments: only what the XP on them is worth. */
@@ -70,10 +79,10 @@ public record MeterProfit(String unit, String units, RngMeters.Meter meter, List
 		List<RngMeters.Choice> out = new ArrayList<>();
 		m.items.forEach((name, i) -> {
 			double profit = i.profit(Prices::sell);
-			if (i.required > 0) out.add(new RngMeters.Choice(name, i, profit, profit / i.required * 1000, 0));
+			if (i.required > 0) out.add(new RngMeters.Choice(name, i, profit, profit / i.required * 1000, 0, 0));
 		});
 		out.sort(Comparator.comparingDouble(RngMeters.Choice::extra).reversed());
-		return new MeterProfit("1k XP", "", m, out, 0, 0, 0, 1);
+		return new MeterProfit("1k XP", "", m, out, 0, 0, 0, 0, 1);
 	}
 
 	/** By the name in the title of its menu. Null when nothing is known about it. */
@@ -113,6 +122,17 @@ public record MeterProfit(String unit, String units, RngMeters.Meter meter, List
 		double v = perRun(c);
 		String s = Txt.compact(runsPerHour > 0 ? v * runsPerHour : v);
 		return (v > 0 ? "+" : "") + s + (runsPerHour > 0 ? "/h" : " per " + unit);
+	}
+
+	/** How long the item takes from now, such as "9h 20m". Before your speed is known it is in runs. */
+	public String time(RngMeters.Choice c) {
+		return runsPerHour > 0 ? Txt.duration(c.next() / runsPerHour * 3600) : Txt.commas(c.next()) + " " + units;
+	}
+
+	public Until until(RngMeters.Choice c) {
+		// The base counts this item at its normal chance, but here it drops once, at the end.
+		double own = c.profit() / c.runs() - c.extra();
+		return new Until(c.next(), c.next() * cost, c.next() * (base + cost - own), c.profit());
 	}
 
 	public RngMeters.Choice find(String name) {

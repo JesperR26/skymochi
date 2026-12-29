@@ -72,9 +72,24 @@ final class CombatTabs {
 			int color = rank == 1 ? Parts.l().accent : mine ? Parts.l().good : Parts.l().text;
 			double v = p.perRun(c);
 			out.add(InfoLine.of(rank + ". " + c.name() + (c.name().equals(p.meter().selected) ? "  (selected)" : ""), color,
-				p.text(c) + ", one every " + Txt.commas(c.runs()), v < 0 ? Parts.l().bad : Parts.l().good));
+				p.text(c) + ", one in " + p.time(c), v < 0 ? Parts.l().bad : Parts.l().good));
 		}
 		if (out.isEmpty()) out.add(Parts.quiet("Nothing on this meter yet"));
+		return out;
+	}
+
+	/** What it takes from now until the chosen item drops. */
+	static List<InfoLine> until(MeterProfit p, String chosen) {
+		RngMeters.Choice c = p.find(chosen);
+		if (c == null || !Prices.ready()) return List.of();
+		MeterProfit.Until u = p.until(c);
+		List<InfoLine> out = new ArrayList<>();
+		out.add(Parts.line("Until " + c.name() + " drops", Txt.commas(u.runs()) + " " + p.units() + (p.runsPerHour() > 0 ? ", " + p.time(c) : "")));
+		out.add(Parts.money(c.item().cost > 0 ? "It sells for, after its chest" : "It sells for", u.item()));
+		if (u.costs() > 0) out.add(Parts.money(p.unit().equals("boss") ? "Quests until then" : "Keys and Kismets until then", -u.costs()));
+		out.add(Parts.money("Other loot until then", u.others()));
+		out.add(Parts.money("Profit when it drops", u.total()));
+		if (p.runsPerHour() > 0) out.add(Parts.money("Per hour until then", u.total() / u.runs() * p.runsPerHour()));
 		return out;
 	}
 
@@ -126,15 +141,17 @@ final class CombatTabs {
 			SlayerData.Boss b = boss();
 			String item = chosen();
 			List<InfoLine> out = new ArrayList<>();
-			out.add(Parts.money("Quest cost", -SlayerData.cost(b.boss(), b.tier())));
-			out.add(Parts.money("Rare drops, average luck", SlayerTracker.rareValue(b, item)));
-			out.add(Parts.money("Other loot, measured per boss", SlayerTracker.commonValue()));
+			double quests = SlayerTracker.questsPerBoss(b);
+			out.add(Parts.money("Quest cost" + (SlayerTracker.discount() > 0.001 ? ", " + Txt.percent(SlayerTracker.discount()) + " off" : "")
+				+ (quests > 1.005 ? String.format(Locale.ROOT, ", %.2f quests per boss", quests) : ""), -SlayerTracker.costPerBoss(b)));
+			out.add(Parts.money("Boss drops, average luck", SlayerTracker.rareValue(b, item)));
+			out.add(Parts.money("Other loot, measured per boss", SlayerTracker.otherLoot(b)));
 			double per = SlayerTracker.profitPerBoss(b, item);
 			out.add(Parts.money("Profit per boss", per));
 			double speed = SlayerTracker.bossesPerHour(b.label());
 			if (speed > 0) {
 				out.add(Parts.money("Profit per hour", per * speed));
-				out.add(Parts.line("Slayer XP per hour", Txt.commas(speed * SlayerData.xp(b.boss(), b.tier()))));
+				out.add(Parts.line("Slayer XP per hour", Txt.commas(speed * SlayerTracker.meterXp(b))));
 			} else {
 				out.add(Parts.quiet("Your profit per hour appears after the first boss"));
 			}
@@ -167,8 +184,10 @@ final class CombatTabs {
 			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("RNG meter"));
 			rows.add(picker(Slayers::meter, () -> boss().boss()));
+			rows.add(new Rows.Info(() -> until(meter(), chosen())));
 			rows.add(new Rows.Info(() -> best(meter(), chosen())));
 			rows.add(new Rows.Info(() -> progress(meter().meter())));
+			rows.add(new Rows.Note("Every item shows your total profit with it selected and how long it takes from now. That counts your own speed, Magic Find, meter XP and what you really pay for quests, failed ones too."));
 			rows.add(Parts.section("Your speed"));
 			rows.add(new Rows.Info(Slayers::speed));
 			rows.add(Parts.section("On screen"));
@@ -251,6 +270,7 @@ final class CombatTabs {
 			rows.add(Parts.priceWarning());
 			rows.add(Parts.section("Best item for your RNG meter"));
 			rows.add(picker(Dungeons::meter, () -> RngMeters.dungeonKey(floor())));
+			rows.add(new Rows.Info(() -> until(meter(), chosen())));
 			rows.add(new Rows.Info(() -> best(meter(), chosen())));
 			rows.add(new Rows.Info(() -> progress(meter().meter())));
 			rows.add(new Rows.Note("Your total profit with that item selected, counted with S+ runs and with what the item adds to the price of its chest."));

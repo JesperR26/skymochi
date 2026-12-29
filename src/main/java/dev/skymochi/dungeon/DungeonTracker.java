@@ -145,7 +145,7 @@ public final class DungeonTracker {
 	/** Seconds from the end of one run to the end of the next, falling back to the run itself. */
 	public static double cycle(String floor) {
 		Speed s = speed(floor);
-		return s.cycle.size() > 0 ? s.cycle.mean() : s.run.mean();
+		return s.cycle.size() > 0 ? s.cycle.typical() : s.run.typical();
 	}
 
 	public static double runsPerHour(String floor) {

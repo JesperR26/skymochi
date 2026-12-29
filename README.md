@@ -6,7 +6,7 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.2.1.jar` in your `mods` folder.
+3. Put `skymochi-2.2.2.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -31,9 +31,9 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - **Goals**: hours left until you can afford an item.
 
 **Combat**
-- **Slayers**: profit per boss and per hour. The boss follows your quest, and your own speed is measured while you play.
+- **Slayers**: profit per boss and per hour. The boss follows your quest. Your speed, other loot, meter XP and what you really pay for quests, failed ones too, are measured while you play.
 - **Overdue**: how far you are past the average for a drop. Magic Find is read again for every kill, or you type it in.
-- **RNG meters**: your profit or loss per hour behind every item, on the pages, on the HUD and beside the meter menu in the game. Works for slayers, dungeons and the nucleus. Meters without runs show what 1,000 XP is worth.
+- **RNG meters**: your profit or loss per hour behind every item, on the pages, on the HUD and beside the meter menu in the game, with how long the item takes from now. Works for slayers, dungeons and the nucleus. Meters without runs show what 1,000 XP is worth.
 - **Dungeons**: pick a floor and see which RNG meter item earns the most per run. Chest keys and Kismet Feathers are counted by themselves.
 - **Crimson Gear**: every material for stars and tiers, essence, teeth, pearls and coins included.
 
@@ -54,7 +54,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 **Gear and Look**
 - **Loadouts and Armor HUD**: the original features.
-- **Zoom**: zooms in while you aim Etherwarp.
+- **Camera**: your held item stays on the screen in third person, and Etherwarp zooms in while you aim.
 - **HUD & Alerts**: every panel in one place.
 - **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 
@@ -66,7 +66,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 ## Good to know
 
-- The RNG meter odds are built in. Opening `/rng` once is optional and replaces them with the odds the game shows you.
+- The RNG meter odds are built in. Opening `/rng` once is optional and tells the mod which item you selected and how full the meter is.
 - Profit per hour appears after your first run or boss, because the mod measures your own speed first.
 - Automaton spots are different in every lobby. The mod remembers the spots where you see one and puts them in an ordered route.
 - There is no public leaderboard for times. That page shows your own records.

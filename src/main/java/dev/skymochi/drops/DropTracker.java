@@ -43,6 +43,8 @@ public final class DropTracker {
 	}
 
 	public static final class Data {
+		/** 1 since the drop chances of late 2026. */
+		public int odds = 0;
 		public Map<String, Counter> counters = new HashMap<>();
 		public String boss;
 		public int tier;
@@ -50,10 +52,16 @@ public final class DropTracker {
 		public Map<String, Integer> magicFindBonus = new HashMap<>();
 	}
 
-	private static Data data = new Data();
+	private static Data data = fresh();
 	private static long lastSeen;
 
 	private DropTracker() {
+	}
+
+	private static Data fresh() {
+		Data d = new Data();
+		d.odds = 1;
+		return d;
 	}
 
 	public static Data data() {
@@ -82,7 +90,11 @@ public final class DropTracker {
 
 	/** Magic Find that only counts for this boss and is not in the tab list. */
 	public static int magicFindBonus() {
-		return data.boss == null ? 0 : data.magicFindBonus.getOrDefault(data.boss, 0);
+		return magicFindBonus(data.boss);
+	}
+
+	private static int magicFindBonus(String boss) {
+		return boss == null ? 0 : data.magicFindBonus.getOrDefault(boss, 0);
 	}
 
 	private static void readMagicFind(int shown) {
@@ -97,6 +109,13 @@ public final class DropTracker {
 		return 1.0 + magicFind() / 100.0;
 	}
 
+	/** The same against another boss, which can have a bonus of its own. */
+	public static double magicFindMultiplier(String boss) {
+		Config c = Config.get();
+		double tab = Sky.stat("Magic Find", -1);
+		return c.autoMagicFind && tab >= 0 ? 1.0 + (tab + magicFindBonus(boss)) / 100.0 : magicFindMultiplier();
+	}
+
 	/** Chance per boss with Magic Find, and with the RNG meter when that drop is selected on it. */
 	public static double chance(SlayerData.Drop d) {
 		double base = d.chance();
@@ -106,7 +125,8 @@ public final class DropTracker {
 			RngMeters.Item i = m.items.get(d.name());
 			if (i != null) base = RngMeters.boosted(i, m, d.name());
 		}
-		return Math.min(0.999, base * magicFindMultiplier());
+		double luck = SlayerData.withMagicFind(b == null ? "" : b.boss(), d.chance(), magicFindMultiplier()) / d.chance();
+		return Math.min(0.999, base * luck);
 	}
 
 	/** Chance that an average player would have had it by now. */
@@ -175,7 +195,7 @@ public final class DropTracker {
 			return;
 		}
 		Counter c = counter(best.id());
-		SessionEngine.addDrop(Activity.SLAYER, best.name(), Prices.sell(SlayerData.priceId(best)), c.kills);
+		SessionEngine.addDrop(Activity.SLAYER, best.name(), Prices.sell(best.priceId()) * best.count(), c.kills);
 		if (c.kills > 0) {
 			Chat.say(best.name() + " took " + Txt.commas(c.kills) + (c.kills == 1 ? " boss (" : " bosses (") + luck(chanceByNow(c)) + ").");
 		}
@@ -223,7 +243,7 @@ public final class DropTracker {
 			Counter c = data.counters.getOrDefault(d.id(), new Counter());
 			double p = chance(d);
 			int expected = (int) Math.round(1 / p);
-			out.add(new Line(d, c, expected, chanceByNow(c), Prices.sell(SlayerData.priceId(d)), perHour > 0 ? expected / perHour : 0));
+			out.add(new Line(d, c, expected, chanceByNow(c), Prices.sell(d.priceId()) * d.count(), perHour > 0 ? expected / perHour : 0));
 		}
 		out.sort(Config.get().trackerSort == 1 ? Comparator.comparingDouble(Line::byNow).reversed().thenComparingDouble(l -> l.drop.chance())
 			: Comparator.comparingDouble(l -> l.drop.chance()));
@@ -246,6 +266,23 @@ public final class DropTracker {
 			if (c.history == null) c.history = new ArrayList<>();
 		});
 		data = d;
+		if (data.odds < 1) newOdds();
+	}
+
+	/** Counts the kills so far again with the chances the game has now. */
+	private static void newOdds() {
+		double luck = 1.0 + Config.get().magicFind / 100.0;
+		for (String boss : SlayerData.bossNames()) {
+			Map<String, SlayerData.Drop> drops = SlayerData.dropsFor(boss);
+			SlayerData.Boss now = boss.equals(data.boss) ? currentBoss() : null;
+			if (now != null) now.drops().forEach(d -> drops.put(d.id(), d));
+			drops.forEach((id, d) -> {
+				Counter c = data.counters.get(id);
+				if (c != null) c.logMiss = c.kills * Math.log(1 - Math.min(0.999, SlayerData.withMagicFind(boss, d.chance(), luck)));
+			});
+		}
+		data.odds = 1;
+		save();
 	}
 
 	/** Kill counts from Loadout Swapper carry over. */

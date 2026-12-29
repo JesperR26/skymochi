@@ -237,7 +237,7 @@ public final class Panels {
 
 	private static Content rng(boolean preview) {
 		if (preview) {
-			return new Content("RNG Meter").right("62%").add("Judgement Core", "1 in 790", l().accent).bar(0.62, l().accent).add("Full in", "507 bosses").add("Profit", "+14.20M/h", l().good);
+			return new Content("RNG Meter").right("62%").add("Judgement Core", "1 in 790", l().accent).bar(0.62, l().accent).add("Full in", "507 bosses, 9h 34m").add("Average wait", "6h 50m").add("Profit", "+14.20M/h", l().good);
 		}
 		MeterProfit p = meter();
 		Content c = new Content("RNG Meter");
@@ -246,10 +246,13 @@ public final class Panels {
 		RngMeters.Item i = m.items.get(m.selected);
 		if (i != null && i.required > 0) {
 			double full = Math.min(1, m.stored / i.required);
-			c.right(Txt.percent(full)).add(m.selected, "1 in " + Txt.commas(1 / Math.min(1, RngMeters.boosted(i, m, m.selected) * p.multiplier())), l().accent).bar(full, l().accent);
-			c.add("Full in", Txt.commas(Math.ceil(Math.max(0, i.required - m.stored) / p.xp())) + " " + p.units());
+			c.right(Txt.percent(full)).add(m.selected, "1 in " + Txt.commas(1 / Math.min(1, RngMeters.boosted(i, m, m.selected) * (i.fixed ? 1 : p.multiplier()))), l().accent).bar(full, l().accent);
+			double left = Math.ceil(Math.max(0, i.required - m.stored) / p.xp());
+			c.add("Full in", Txt.commas(left) + " " + p.units() + (p.runsPerHour() > 0 ? ", " + Txt.duration(left / p.runsPerHour() * 3600) : ""));
+			RngMeters.Choice next = p.find(m.selected);
+			if (next != null && p.runsPerHour() > 0) c.add("Average wait", p.time(next));
 		} else {
-			c.note("No item selected", l().warn);
+			c.note(m.selected.isEmpty() ? "No item selected" : m.selected + " does not drop here", l().warn);
 		}
 		if (!Prices.ready() || p.choices().isEmpty()) return c;
 		RngMeters.Choice mine = p.find(m.selected);

@@ -31,7 +31,7 @@ public final class ChestOverlay {
 			draw(screen, g, "Chest Profit", chests(chests));
 		} else if (Config.get().rng.menu && !RngMeters.open().isEmpty()) {
 			MeterProfit m = MeterProfit.of(RngMeters.open());
-			if (m != null) draw(screen, g, m.runsPerHour() > 0 ? "Profit per hour" : "Profit per " + m.unit(), meter(m));
+			if (m != null) draw(screen, g, m.runsPerHour() > 0 ? "Profit per hour, time to get it" : "Profit per " + m.unit(), meter(m));
 		}
 	}
 
@@ -45,7 +45,7 @@ public final class ChestOverlay {
 			boolean selected = c.name().equals(m.meter().selected);
 			if (++rank > MOST && !selected) continue;
 			double v = m.perRun(c);
-			lines.add(new Line(c.name(), selected ? l.accent : l.hudText, m.text(c).replaceFirst(" per .*", ""), v >= 0 ? l.good : l.bad));
+			lines.add(new Line(c.name(), selected ? l.accent : l.hudText, m.text(c).replaceFirst("/h$| per .*", "") + (m.units().isEmpty() ? "" : "  " + m.time(c)), v >= 0 ? l.good : l.bad));
 		}
 		return lines;
 	}
@@ -77,10 +77,10 @@ public final class ChestOverlay {
 		Look l = Theme.look();
 		int w = Math.max(90, Theme.width(title) + 12);
 		for (Line x : lines) w = Math.max(w, Theme.width(x.left) + Theme.width(x.right) + 20);
-		w = Math.min(w, 190);
 		int h = lines.size() * 11 + 20;
 		ContainerScreenAccessor pos = (ContainerScreenAccessor) screen;
 		int x = pos.skymochi$left() + pos.skymochi$width() + 6;
+		w = Math.min(w, Math.clamp(screen.width - x - 2, 190, 240));
 		// No room on the right: use the left side.
 		if (x + w > screen.width) x = Math.max(2, pos.skymochi$left() - w - 6);
 		int y = Math.max(2, Math.min(pos.skymochi$top(), screen.height - h - 2));

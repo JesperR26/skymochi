@@ -10,6 +10,7 @@
 		"ChatComponentMixin",
 		"ClientPacketListenerMixin",
 		"ContainerScreenAccessor",
+		"GameRendererMixin",
 		"GuiMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
