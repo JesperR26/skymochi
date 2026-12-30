@@ -27,14 +27,26 @@ public final class AlertHud extends HudWidget {
 
 	public static void good(String title, String detail) {
 		show(title, detail, Theme.look().good, 1.4F);
+		tell(title, detail);
 	}
 
 	public static void warn(String title, String detail) {
 		show(title, detail, Theme.look().warn, 1.0F);
+		tell(title, detail);
 	}
 
 	public static void bad(String title, String detail) {
 		show(title, detail, Theme.look().bad, 0.6F);
+		tell(title, detail);
+	}
+
+	/** News from the mod itself, which puts its own message in chat. */
+	public static void note(String title, String detail) {
+		show(title, detail, Theme.look().accent, 1.2F);
+	}
+
+	private static void tell(String title, String detail) {
+		if (Config.get().alerts.chat) Chat.say(detail.isEmpty() ? title : title + ": " + detail);
 	}
 
 	private static void show(String title, String detail, int color, float pitch) {
@@ -42,7 +54,6 @@ public final class AlertHud extends HudWidget {
 		if (c.onScreen) {
 			if (QUEUE.size() < 4) QUEUE.add(new Alert(title, detail, color));
 		}
-		if (c.chat) Chat.say(detail.isEmpty() ? title : title + ": " + detail);
 		if (c.sound) Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_PLING, pitch));
 	}
 

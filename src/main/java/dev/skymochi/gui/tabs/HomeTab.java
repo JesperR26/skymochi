@@ -14,8 +14,11 @@ import dev.skymochi.rng.RngMeters;
 import dev.skymochi.session.Session;
 import dev.skymochi.session.SessionEngine;
 import dev.skymochi.skills.Skills;
+import dev.skymochi.update.UpdateScreen;
+import dev.skymochi.update.Updates;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.client.Minecraft;
 
 /** The first page: what is going on, what still needs a click, and the panels most people use. */
 final class HomeTab extends Tab {
@@ -31,6 +34,13 @@ final class HomeTab extends Tab {
 		out.add(Parts.line("Time", Txt.duration(s.activeMs / 1000.0)));
 		out.add(Parts.money("Profit per hour", s.perHour(profit)));
 		return out;
+	}
+
+	/** Takes no room while this is the newest version. */
+	private static List<InfoLine> update(MainScreen screen) {
+		Updates.Release r = Updates.available();
+		return r == null ? List.of() : List.of(new InfoLine(null, "Update available", Parts.l().accent, "SkyMochi " + r.version() + ", click to get it", Parts.l().text,
+			() -> Minecraft.getInstance().gui.setScreen(new UpdateScreen(screen, r))));
 	}
 
 	private static InfoLine link(String left, String right, int color, String page, MainScreen screen) {
@@ -57,6 +67,7 @@ final class HomeTab extends Tab {
 
 	@Override
 	public void build(List<Rows.Row> rows, MainScreen screen) {
+		rows.add(new Rows.Info(() -> update(screen)));
 		rows.add(new Rows.Info(() -> now(screen)));
 		rows.add(Parts.priceWarning());
 		rows.add(Parts.section("Panels on screen"));

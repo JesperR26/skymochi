@@ -43,6 +43,8 @@ import dev.skymochi.session.Activity;
 import dev.skymochi.session.SessionEngine;
 import dev.skymochi.skills.Skills;
 import dev.skymochi.slayer.SlayerTracker;
+import dev.skymochi.update.UpdateScreen;
+import dev.skymochi.update.Updates;
 import dev.skymochi.zoom.Zoom;
 import java.lang.reflect.Field;
 import java.io.IOException;
@@ -59,6 +61,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.gui.components.ChatComponent;
+import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
@@ -94,6 +97,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			mc.options.guiScale().set(2);
 			mc.resizeGui();
 		});
+		HttpServer github = updateOnTitle();
 		menuFromTitle();
 		try (TestSingleplayerContext w = c.worldBuilder().create()) {
 			world = w;
@@ -103,6 +107,8 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			prices();
 			// Both halves can run at the same time in two game folders.
 			String part = System.getProperty("skymochi.test", "all");
+			updateWhilePlaying(github);
+			if (part.equals("update")) return;
 			if (part.equals("music") || part.equals("all")) music();
 			if (part.equals("music")) return;
 			if (!part.equals("menus")) {
@@ -253,6 +259,84 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.setScreen(() -> new MainScreen(null));
 		shot("title-menu");
 		c.setScreen(() -> null);
+	}
+
+	/** A pretend GitHub with one release that is newer than this one. */
+	private HttpServer updateOnTitle() {
+		HttpServer server;
+		try {
+			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		} catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+		String at = "https://github.com/JesperR26/skymochi/releases/";
+		String body = "- **Dragons**: a timer until the next one, and what your eyes are worth\n- The Spotify player remembers its place on every screen size, also after you made the window smaller\n"
+			+ "- Fixed the *Nucleus* route\n\n### Install\n\n1. Download the jar";
+		String newer = new Gson().toJson(Map.of("tag_name", "v99.1.0", "html_url", at + "tag/v99.1.0", "body", body,
+			"assets", List.of(Map.of("name", "skymochi-99.1.0.jar", "browser_download_url", at + "download/v99.1.0/skymochi-99.1.0.jar"))));
+		server.createContext("/new", x -> answer(x, 200, newer));
+		server.createContext("/same", x -> answer(x, 200, newer.replace("99.1.0", dev.skymochi.Skymochi.version())));
+		server.start();
+		String me = "http://127.0.0.1:" + server.getAddress().getPort();
+		c.setScreen(TitleScreen::new);
+		c.runOnClient(mc -> Updates.use(me + "/same"));
+		c.waitTicks(40);
+		check(c.computeOnClient(mc -> Updates.available() == null && mc.gui.screen() instanceof TitleScreen), "no note without an update");
+
+		c.runOnClient(mc -> Updates.use(me + "/new"));
+		checkClient("the note about an update shows up", () -> net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof UpdateScreen);
+		shot("update-title");
+		check(c.computeOnClient(mc -> Updates.available().file()).endsWith("skymochi-99.1.0.jar"), "it leads to the jar");
+		clickUpdate("Later");
+		c.waitTicks(40);
+		check(c.computeOnClient(mc -> mc.gui.screen() instanceof TitleScreen), "it goes away and stays away");
+
+		c.setScreen(() -> new MainScreen(null, "Home"));
+		shot("update-home");
+		c.setScreen(() -> new UpdateScreen(new TitleScreen(), Updates.available()));
+		c.runOnClient(mc -> poke(UpdateScreen.class, "downloaded", mc.gui.screen(), true));
+		c.runOnClient(mc -> mc.resizeGui());
+		shot("update-steps");
+
+		c.setScreen(TitleScreen::new);
+		c.runOnClient(mc -> Updates.use(me + "/new"));
+		checkClient("the note comes back the next time", () -> net.minecraft.client.Minecraft.getInstance().gui.screen() instanceof UpdateScreen);
+		clickUpdate("Don't tell me about this one again");
+		c.runOnClient(mc -> Updates.use(me + "/new"));
+		c.waitTicks(40);
+		check(c.computeOnClient(mc -> mc.gui.screen() instanceof TitleScreen && Updates.available() != null), "a skipped version stays quiet");
+		return server;
+	}
+
+	private void updateWhilePlaying(HttpServer github) {
+		c.runOnClient(mc -> {
+			Config.get().alerts.skippedUpdate = "";
+			AlertHud.clear();
+			Updates.use("http://127.0.0.1:" + github.getAddress().getPort() + "/new");
+		});
+		for (int i = 0; i < 10 && !AlertHud.showing().equals("Update available"); i++) c.waitTicks(20);
+		check(AlertHud.showing().equals("Update available"), "an alert while playing");
+		check(c.computeOnClient(mc -> mc.gui.screen() == null), "no menu opens while playing");
+		check(c.computeOnClient(mc -> ((List<GuiMessage>) peek(ChatComponent.class, "allMessages", mc.gui.hud.getChat())).stream()
+			.anyMatch(m -> m.content().getString().contains("Update available: 99.1.0"))), "the links are in chat");
+		shot("update-playing");
+		c.runOnClient(mc -> {
+			Config.get().alerts.updates = false;
+			AlertHud.clear();
+		});
+		github.stop(0);
+	}
+
+	private void clickUpdate(String text) {
+		double[] at = c.computeOnClient(mc -> {
+			for (Object b : (List<Object>) peek(UpdateScreen.class, "buttons", mc.gui.screen())) {
+				if (!b.toString().contains("text=" + text + ",")) continue;
+				int scale = mc.getWindow().getGuiScale();
+				return new double[]{((int) peek(b.getClass(), "x", b) + 5) * (double) scale, ((int) peek(b.getClass(), "y", b) + 5) * (double) scale};
+			}
+			return null;
+		});
+		click(at[0], at[1]);
 	}
 
 	private void prices() {

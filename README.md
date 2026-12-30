@@ -6,7 +6,9 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.4.0.jar` in your `mods` folder.
+3. Download the `.jar` of the [newest release](https://github.com/JesperR26/skymochi/releases/latest) and put it in your `mods` folder.
+
+When there is a newer version, SkyMochi says so on the title screen, or on your screen and in chat if you are already playing. It shows what is new and has a download button.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -81,6 +83,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Spotify page.
 - With your own Spotify key you log in on Spotify's site in your browser, so the mod never sees your password. What Spotify gives back is stored on your PC in `config/skymochi/spotify.json`. Don't share that file. The key falls under Spotify's developer terms.
 - Prices come from the internet. You can switch that off on the Session page.
+- To know about updates, the mod asks GitHub for the newest release when the game starts and then once an hour. You can switch that off on the HUD & Alerts page.
 
 ## Build it yourself
 
@@ -93,6 +96,12 @@ You need Java 25.
 The mod ends up in `build/libs`. `./gradlew runClientGameTest` plays through the features in a real client against a pretend SkyBlock server.
 
 The mod this started from and both lists of wishes are in `original`.
+
+### Release a version
+
+1. Change `version` in `gradle.properties`.
+2. Say what is new in `CHANGELOG.md`, under a line with that version.
+3. Merge it. GitHub then builds the mod and makes the [release](https://github.com/JesperR26/skymochi/releases) with the jar by itself, and everyone with an older version gets the note in their game.
 
 ## Credits
 

@@ -35,6 +35,7 @@ import dev.skymochi.session.SessionEngine;
 import dev.skymochi.skills.Skills;
 import dev.skymochi.slayer.SlayerTracker;
 import dev.skymochi.swap.SwapHandler;
+import dev.skymochi.update.Updates;
 import dev.skymochi.zoom.Zoom;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -177,6 +178,7 @@ public class Skymochi implements ClientModInitializer {
 		Zoom.tick(mc);
 		Cosmetics.tick(mc);
 		Music.tick(mc);
+		Updates.tick(mc);
 		Sky.tick(mc);
 		Menus.tick(mc);
 		SessionEngine.tick(mc);

@@ -60,6 +60,10 @@ final class LookTabs {
 			rows.add(new Rows.Toggle("Chat message", null, () -> a.chat, v -> a.chat = v).half());
 			rows.add(new Rows.Slider("Stay for", null, 1, 15, 1, () -> a.seconds, v -> a.seconds = v, v -> v + "s").half());
 			rows.add(new Rows.Button("Try an alert", null, "Test", () -> AlertHud.good("Worth it", "Jasper shaft with 3 corpses")));
+			rows.add(new Rows.Toggle("Tell me about updates", "When a new version of SkyMochi is on GitHub", () -> a.updates, v -> {
+				a.updates = v;
+				a.skippedUpdate = "";
+			}));
 		}
 	}
 

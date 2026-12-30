@@ -14,6 +14,7 @@ jobs:
         with:
           java-version: '25'
           distribution: 'microsoft'
+      - run: .github/release-notes.sh
       - run: ./gradlew build
       - uses: actions/upload-artifact@v7
         with:

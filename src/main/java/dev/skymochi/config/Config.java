@@ -276,6 +276,10 @@ public class Config {
 		public boolean sound = true;
 		public boolean chat = true;
 		public int seconds = 4;
+		/** Say so when there is a newer version of the mod. */
+		public boolean updates = true;
+		/** The version the player does not want to hear about any more. */
+		public String skippedUpdate = "";
 	}
 
 	public static class Prices {
@@ -520,6 +524,7 @@ public class Config {
 		cosmetics.capeMovement = Math.clamp(cosmetics.capeMovement, 0, 200);
 		cosmetics.capeWind = Math.clamp(cosmetics.capeWind, 0, 300);
 		if (alerts == null) alerts = new Alerts();
+		if (alerts.skippedUpdate == null) alerts.skippedUpdate = "";
 		if (prices == null) prices = new Prices();
 		if (music == null) music = new Music();
 		music.show = Math.clamp(music.show, 0, 2);
