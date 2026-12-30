@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 
-/** Web requests off the game thread. Nothing about the player is sent beyond what is in the address and, for sharing cosmetics, the body. */
+/** Web requests off the game thread. Nothing about the player is sent beyond what is in the address and, for sharing cosmetics and Spotify, what is handed over here. */
 public final class Http {
 	private static HttpClient client;
 
@@ -43,6 +43,12 @@ public final class Http {
 			if (r.statusCode() != 200) throw new IllegalStateException("HTTP " + r.statusCode());
 			return r.body();
 		});
+	}
+
+	/** Gives back whatever the answer is, also when it is a refusal. */
+	public static CompletableFuture<HttpResponse<String>> ask(String method, String url, String headerName, String header, String body) {
+		return client().sendAsync(request(url).header(headerName, header).method(method, body.isEmpty() ? HttpRequest.BodyPublishers.noBody()
+			: HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
 	}
 
 	private static HttpRequest.Builder request(String url) {

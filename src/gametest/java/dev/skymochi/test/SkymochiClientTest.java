@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.mojang.authlib.GameProfile;
 import com.sun.net.httpserver.HttpServer;
 import dev.skymochi.config.Config;
+import dev.skymochi.config.HudPos;
+import dev.skymochi.config.PlayerLook;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.cosmetics.Extras;
@@ -32,6 +34,7 @@ import dev.skymochi.mining.Nucleus;
 import dev.skymochi.music.Lyrics;
 import dev.skymochi.music.Music;
 import dev.skymochi.music.Player;
+import dev.skymochi.music.SpotifyKey;
 import dev.skymochi.pets.PetWatch;
 import dev.skymochi.rng.MeterProfit;
 import dev.skymochi.rng.RngMeters;
@@ -268,21 +271,30 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		volatile boolean playing = true;
 		volatile long started = System.currentTimeMillis() - 9_000;
 		volatile long stoppedAt;
+		/** Starts further on in the song. */
+		volatile long ahead;
 
 		@Override
 		public Now now(boolean others) {
-			return playing ? new Now(TITLES[song], "The Testers", "Album " + song, true, 0, started, 200_000)
-				: new Now(TITLES[song], "The Testers", "Album " + song, false, stoppedAt, started, 200_000);
+			return playing ? new Now(TITLES[song], "The Testers", "Album " + song, true, ahead, started, 200_000)
+				: new Now(TITLES[song], "The Testers", "Album " + song, false, ahead + stoppedAt, started, 200_000);
 		}
 
 		@Override
 		public byte[] cover(boolean others) throws IOException {
 			java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(300, 300, java.awt.image.BufferedImage.TYPE_INT_RGB);
 			java.awt.Graphics2D g = img.createGraphics();
-			g.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(song == 0 ? 0xFF9A3C : 0x3C7BFF), 300, 300, new java.awt.Color(song == 0 ? 0x7A1FA2 : 0x0BD3A7)));
+			int[][] colors = {{0xFF9A3C, 0x7A1FA2, 0xFFE27A}, {0x1B2A6B, 0x0BD3A7, 0xFF5C8A}, {0x2B2B2B, 0xB8B8B8, 0xF2F2F2}};
+			java.util.Random r = new java.util.Random(song + 5);
+			g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+			g.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(colors[song][0]), 300, 300, new java.awt.Color(colors[song][1])));
 			g.fillRect(0, 0, 300, 300);
-			g.setColor(java.awt.Color.WHITE);
-			g.fillOval(90, 90, 120, 120);
+			for (int i = 0; i < 9; i++) {
+				g.setColor(new java.awt.Color(colors[song][i % 3] | (i % 4 == 0 ? 0xFF : 0x90) << 24, true));
+				int size = 40 + r.nextInt(150);
+				if (i % 2 == 0) g.fillOval(r.nextInt(280) - 40, r.nextInt(280) - 40, size, size);
+				else g.fillRect(r.nextInt(280) - 40, r.nextInt(280) - 40, size, size / 4);
+			}
 			g.dispose();
 			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
 			javax.imageio.ImageIO.write(img, "png", out);
@@ -332,7 +344,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.runOnClient(mc -> Music.use(app, "http://127.0.0.1:" + server.getAddress().getPort()));
 		checkClient("the song shows up", () -> Music.view().song().title().startsWith("Mochi"));
 		checkClient("its lyrics load", () -> Music.view().lyrics().state() == Lyrics.State.READY);
-		checkClient("its cover loads", () -> Music.cover() != null);
+		checkClient("its cover loads", () -> Music.art() != null);
 		checkClient("the time is right", () -> Math.abs(Music.view().at(System.currentTimeMillis()) - (System.currentTimeMillis() - app.started)) < 1000);
 		shot("music");
 		c.getInput().pressKey(GLFW.GLFW_KEY_DOWN);
@@ -344,9 +356,10 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		checkClient("the key skips", () -> Music.view().song().title().startsWith("A Song"));
 		checkClient("lyrics are found by searching", () -> Music.view().lyrics().state() == Lyrics.State.READY);
 		c.runOnClient(mc -> {
-			Config.get().music.lyricMotion = 1;
-			Config.get().music.lyricLines = 5;
-			Config.get().music.coverSize = 60;
+			Config.get().music.look.lyricMotion = 1;
+			Config.get().music.look.lyricLines = 5;
+			Config.get().music.look.coverSize = 60;
+			Config.get().music.look.album = true;
 			app.started -= 24_000;
 		});
 		c.waitTicks(60);
@@ -354,6 +367,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
 		checkClient("a song without lyrics", () -> Music.view().lyrics().state() == Lyrics.State.NONE);
 		shot("music-no-lyrics");
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		checkClient("round again", () -> app.song == 0);
+		looks(app);
+		c.getInput().pressKey(GLFW.GLFW_KEY_LEFT);
+		checkClient("back to the last one", () -> app.song == 2);
 		c.setScreen(() -> new MainScreen(null, "Spotify"));
 		c.waitTicks(10);
 		shot("music-page");
@@ -376,8 +394,238 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			Hud.setOn("music", false);
 		});
 		c.waitTicks(20);
+		ownKey(server);
 		server.stop(0);
 		if (Boolean.getBoolean("skymochi.test.online")) realLyrics();
+	}
+
+	/** Every ready-made look on the screen, and the page where all of it is changed. */
+	private void looks(FakePlayer app) {
+		c.runOnClient(mc -> {
+			app.ahead = 76_000;
+			HudPos p = Hud.find("music").pos();
+			p.x = p.y = 0.5F;
+		});
+		for (String style : PlayerLook.STYLES.keySet()) {
+			c.runOnClient(mc -> Config.get().music.look = PlayerLook.of(style));
+			c.waitTicks(30);
+			shot("look-" + style.toLowerCase(Locale.ROOT));
+		}
+		c.runOnClient(mc -> {
+			PlayerLook l = Config.get().music.look = PlayerLook.of("Vinyl");
+			l.layout = PlayerLook.RIGHT;
+			l.shape = PlayerLook.RECORD;
+			l.beats = PlayerLook.BEATS_BELOW;
+			l.barStyle = PlayerLook.BAR_SOUND;
+			l.barHeight = 10;
+			l.font = "skymochi:poppins";
+			l.titleSize = 150;
+			l.lyricBack = true;
+			l.lyricFill = true;
+			l.lyricLines = 5;
+			Hud.setOn("lyrics", true);
+		});
+		c.waitTicks(20);
+		shot("look-mixed");
+		c.setScreen(() -> new HudEditScreen(null));
+		c.waitTicks(10);
+		shot("music-editor");
+		// Small letters, so one picture shows a whole page.
+		c.runOnClient(mc -> {
+			mc.options.guiScale().set(1);
+			mc.resizeGui();
+		});
+		c.setScreen(() -> new MainScreen(null, "Spotify"));
+		c.waitTicks(10);
+		shot("music-page-apart");
+		c.runOnClient(mc -> {
+			Hud.find("music").reset();
+			Hud.setOn("lyrics", false);
+			Config.get().music.look = PlayerLook.of("Neon");
+		});
+		c.setScreen(() -> new MainScreen(null, "Spotify"));
+		c.waitTicks(10);
+		scrollTo("READY-MADE");
+		clickTile(0, 1, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		check(c.computeOnClient(mc -> Config.get().music.look.style).equals("Vinyl"), "a click puts on a ready-made look");
+		c.runOnClient(mc -> Config.get().music.look.width = 300);
+		clickTile(1, 0, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		check(c.computeOnClient(mc -> Config.get().music.kept.size() == 1 && Config.get().music.look.style.equals("Mine 1")), "the plus keeps an own look");
+		clickTile(0, 5, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		clickTile(1, 0, GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		check(c.computeOnClient(mc -> Config.get().music.look.width) == 300, "a kept look comes back");
+		scrollTo("READY-MADE");
+		shot("page-looks");
+		clickTile(1, 0, GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+		check(c.computeOnClient(mc -> Config.get().music.kept.isEmpty()), "right click removes a kept look");
+		for (String section : List.of("LAYOUT", "COLORS", "BACKGROUND", "COVER", "TITLE AND ARTIST", "PROGRESS BAR", "LYRICS", "YOUR OWN SPOTIFY KEY")) clickRow(section, 200);
+		c.runOnClient(mc -> {
+			PlayerLook l = Config.get().music.look;
+			l.colors = PlayerLook.OWN;
+			l.border = 10;
+			l.glow = 9;
+		});
+		for (String section : List.of("LAYOUT", "COLORS", "BACKGROUND", "TITLE AND ARTIST", "LYRICS", "WHEN IT SHOWS")) {
+			c.runOnClient(mc -> ((MainScreen) mc.gui.screen()).refresh());
+			scrollTo(section);
+			shot("page-" + section.toLowerCase(Locale.ROOT).replace(' ', '-'));
+		}
+		c.runOnClient(mc -> {
+			mc.options.guiScale().set(2);
+			mc.resizeGui();
+		});
+		c.runOnClient(mc -> Config.get().music.look = new PlayerLook());
+		c.setScreen(() -> null);
+	}
+
+	/** Clicks on a tile of the given row of tiles, counted from 0. */
+	private void clickTile(int row, int tile, int button) {
+		c.runOnClient(mc -> {
+			MainScreen s = (MainScreen) mc.gui.screen();
+			toTop(s, ((List<Rows.Row>) peek(MainScreen.class, "rows", s)).stream().filter(r -> r instanceof Rows.Tiles).skip(row).findFirst().orElseThrow());
+		});
+		c.waitTicks(20);
+		double[] at = c.computeOnClient(mc -> {
+			int n = 0;
+			for (Rows.Row r : (List<Rows.Row>) peek(MainScreen.class, "rows", mc.gui.screen())) {
+				if (!(r instanceof Rows.Tiles) || n++ != row) continue;
+				int x = (int) peek(Rows.Row.class, "x", r);
+				int w = (int) peek(Rows.Row.class, "w", r);
+				int columns = (w + 2) / 77;
+				double scale = mc.getWindow().getGuiScale();
+				return new double[]{(x + (w - columns * 77 + 6) / 2 + tile % columns * 77 + 20) * scale, ((int) peek(Rows.Row.class, "y", r) + 24 + tile / columns * 61) * scale};
+			}
+			return null;
+		});
+		c.getInput().setCursorPos(at[0], at[1]);
+		c.waitTicks(2);
+		c.getInput().pressMouse(button);
+		c.waitTicks(4);
+	}
+
+	/** Logs in at a pretend Spotify, and follows and steers what plays there. */
+	private void ownKey(HttpServer server) {
+		String me = "http://127.0.0.1:" + server.getAddress().getPort();
+		String key = "0123456789abcdef0123456789abcdef";
+		String[] challenge = {""};
+		boolean[] playing = {true};
+		int[] song = {1};
+		List<String> wrong = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+		server.createContext("/authorize", x -> {
+			Map<String, String> q = form(x.getRequestURI().getRawQuery());
+			if (!key.equals(q.get("client_id")) || !"code".equals(q.get("response_type")) || !"S256".equals(q.get("code_challenge_method"))) wrong.add("authorize " + q);
+			challenge[0] = q.get("code_challenge");
+			x.getResponseHeaders().add("Location", q.get("redirect_uri") + "?code=yes&state=" + q.get("state"));
+			x.sendResponseHeaders(302, -1);
+			x.close();
+		});
+		server.createContext("/api/token", x -> {
+			Map<String, String> q = form(new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+			boolean first = "authorization_code".equals(q.get("grant_type"));
+			boolean ok = key.equals(q.get("client_id")) && (first ? "yes".equals(q.get("code")) && challenge[0].equals(hash(q.get("code_verifier"))) : "again-1".equals(q.get("refresh_token")));
+			if (!ok) wrong.add("token " + q.get("grant_type"));
+			// The first one is old right away, so the mod has to ask for the next.
+			answer(x, ok ? 200 : 400, ok ? new Gson().toJson(Map.of("access_token", first ? "one" : "two", "expires_in", first ? 60 : 3600, "refresh_token", first ? "again-1" : "again-2"))
+				: "{\"error\":\"invalid_grant\"}");
+		});
+		server.createContext("/cover.png", x -> {
+			FakePlayer art = new FakePlayer();
+			byte[] file = art.cover(false);
+			x.sendResponseHeaders(200, file.length);
+			x.getResponseBody().write(file);
+			x.close();
+		});
+		server.createContext("/v1/me/player", x -> {
+			if (!"Bearer two".equals(x.getRequestHeaders().getFirst("Authorization"))) {
+				wrong.add("a question with the wrong token");
+				answer(x, 401, "{}");
+				return;
+			}
+			switch (x.getRequestMethod() + x.getRequestURI().getPath()) {
+				case "GET/v1/me/player" -> answer(x, 200, """
+					{"is_playing":%s,"progress_ms":61000,"item":{"name":"Phone Song %d","duration_ms":180000,"artists":[{"name":"Far"},{"name":"Away"}],
+					"album":{"name":"Elsewhere","images":[{"url":"%s/cover.png","width":640,"height":640},{"url":"%s/none.png","width":64,"height":64}]}}}""".formatted(playing[0], song[0], me, me));
+				case "PUT/v1/me/player/pause", "PUT/v1/me/player/play" -> {
+					playing[0] = x.getRequestURI().getPath().endsWith("play");
+					x.sendResponseHeaders(204, -1);
+					x.close();
+				}
+				case "POST/v1/me/player/next" -> {
+					song[0]++;
+					x.sendResponseHeaders(204, -1);
+					x.close();
+				}
+				default -> answer(x, 404, "{}");
+			}
+		});
+		c.runOnClient(mc -> {
+			Hud.setOn("music", true);
+			Music.useWeb(me, url -> java.net.http.HttpClient.newBuilder().followRedirects(java.net.http.HttpClient.Redirect.ALWAYS).build()
+				.sendAsync(java.net.http.HttpRequest.newBuilder(java.net.URI.create(url)).build(), java.net.http.HttpResponse.BodyHandlers.ofString()));
+			SpotifyKey.id("too short");
+			SpotifyKey.connect();
+			check(!SpotifyKey.busy() && !SpotifyKey.message().isEmpty(), "a wrong key is noticed");
+			SpotifyKey.id(key);
+			SpotifyKey.connect();
+		});
+		checkClient("logging in works, " + wrong, SpotifyKey::on);
+		checkClient("the song on the phone shows up", () -> Music.view().song().title().equals("Phone Song 1") && Music.view().song().artist().equals("Far, Away"));
+		checkClient("with its time", () -> Math.abs(Music.view().at(System.currentTimeMillis()) - 61_000) < 6000);
+		checkClient("and its cover", () -> Music.art() != null);
+		c.getInput().pressKey(GLFW.GLFW_KEY_DOWN);
+		checkClient("the key pauses the phone", () -> !playing[0] && !Music.view().beat().playing());
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		checkClient("the key skips on the phone", () -> Music.view().song().title().equals("Phone Song 2"));
+		shot("music-web");
+		check(wrong.isEmpty(), "Spotify gets the right questions: " + wrong);
+		c.runOnClient(mc -> Config.get().music.show = Config.Music.SHOW_PLAYING);
+		c.waitTicks(120);
+		check(!c.computeOnClient(mc -> Hud.find("music").active()), "it hides after a pause");
+		c.runOnClient(mc -> Config.get().music.show = Config.Music.SHOW_ALWAYS);
+		c.runOnClient(mc -> {
+			mc.options.guiScale().set(1);
+			mc.resizeGui();
+		});
+		c.setScreen(() -> new MainScreen(null, "Spotify"));
+		c.waitTicks(10);
+		scrollTo("YOUR OWN SPOTIFY KEY");
+		shot("page-connected");
+		c.runOnClient(mc -> {
+			SpotifyKey.disconnect();
+			((MainScreen) mc.gui.screen()).refresh();
+		});
+		c.waitTicks(10);
+		scrollTo("YOUR OWN SPOTIFY KEY");
+		shot("page-key-steps");
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> {
+			mc.options.guiScale().set(2);
+			mc.resizeGui();
+		});
+		c.runOnClient(mc -> SpotifyKey.id(""));
+		check(c.computeOnClient(mc -> !SpotifyKey.on()), "another key ends the login");
+		c.runOnClient(mc -> Hud.setOn("music", false));
+	}
+
+	private static Map<String, String> form(String s) {
+		Map<String, String> out = new java.util.HashMap<>();
+		for (String pair : s.split("&")) out.put(pair.substring(0, pair.indexOf('=')), java.net.URLDecoder.decode(pair.substring(pair.indexOf('=') + 1), StandardCharsets.UTF_8));
+		return out;
+	}
+
+	private static String hash(String s) {
+		try {
+			return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(java.security.MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8)));
+		} catch (java.security.NoSuchAlgorithmException e) {
+			throw new IllegalStateException(e);
+		}
+	}
+
+	private static void answer(com.sun.net.httpserver.HttpExchange x, int status, String json) throws IOException {
+		byte[] b = json.getBytes(StandardCharsets.UTF_8);
+		x.sendResponseHeaders(status, b.length);
+		x.getResponseBody().write(b);
+		x.close();
 	}
 
 	/** Whether the lyrics server still answers the way it did. */
@@ -687,7 +935,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		for (CameraType type : CameraType.values()) {
 			c.runOnClient(mc -> mc.options.setCameraType(type));
 			c.waitTicks(5);
-			shot("camera-" + type.name().toLowerCase(java.util.Locale.ROOT).replace('_', '-'));
+			shot("camera-" + type.name().toLowerCase(Locale.ROOT).replace('_', '-'));
 		}
 		c.runOnClient(mc -> {
 			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
@@ -890,7 +1138,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.runOnClient(mc -> Config.get().pets.xpPerHour.put("Combat", 1_500_000));
 		for (Tab t : c.computeOnClient(mc -> Tabs.all())) {
 			c.setScreen(() -> new MainScreen(null, t.name));
-			shot("tab-" + t.name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-"));
+			shot("tab-" + t.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", "-"));
 			// Scroll through the whole page, so every row is drawn once.
 			int w = c.computeOnClient(mc -> mc.getWindow().getScreenWidth());
 			int h = c.computeOnClient(mc -> mc.getWindow().getScreenHeight());
@@ -898,7 +1146,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			for (int i = 0; i < 4; i++) {
 				c.getInput().scroll(-9);
 				c.waitTicks(6);
-				if (i < 3 && Boolean.getBoolean("skymochi.test.pages")) shot("tab-" + t.name.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]+", "-") + "-" + (i + 2));
+				if (i < 3 && Boolean.getBoolean("skymochi.test.pages")) shot("tab-" + t.name.toLowerCase(Locale.ROOT).replaceAll("[^a-z]+", "-") + "-" + (i + 2));
 			}
 		}
 		for (HudWidget x : c.computeOnClient(mc -> Hud.all())) c.runOnClient(mc -> Hud.setOn(x.id, true));
@@ -931,12 +1179,33 @@ public class SkymochiClientTest implements FabricClientGameTest {
 	}
 
 	/** Clicks the control of a row, scrolling to it first. */
+	/** Where the rows start, which is lower on pages that keep something in view above them. */
+	private static int headH(MainScreen s) {
+		int head = Math.min(((List<Tab>) peek(MainScreen.class, "tabs", s)).get((int) peek(MainScreen.class, "tab", s)).head(), (int) peek(MainScreen.class, "ph", s) / 3);
+		return head == 0 ? 38 : 44 + head;
+	}
+
+	/** Puts a row at the top. */
+	private void scrollTo(String label) {
+		c.runOnClient(mc -> {
+			MainScreen s = (MainScreen) mc.gui.screen();
+			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", s)) {
+				if (label.equals(peek(Rows.Row.class, "label", row))) toTop(s, row);
+			}
+		});
+		c.waitTicks(20);
+	}
+
+	private static void toTop(MainScreen s, Rows.Row row) {
+		poke(MainScreen.class, "scrollTarget", s, (int) peek(Rows.Row.class, "y", row) - (int) peek(MainScreen.class, "py", s) - headH(s) + (float) peek(MainScreen.class, "scroll", s));
+	}
+
 	private void clickRow(String label, int fromRight) {
 		double[] at = c.computeOnClient(mc -> {
 			MainScreen s = (MainScreen) mc.gui.screen();
 			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", s)) {
 				if (!label.equals(peek(Rows.Row.class, "label", row))) continue;
-				float top = (int) peek(Rows.Row.class, "y", row) - (int) peek(MainScreen.class, "py", s) - 38 + (float) peek(MainScreen.class, "scroll", s);
+				float top = (int) peek(Rows.Row.class, "y", row) - (int) peek(MainScreen.class, "py", s) - headH(s) + (float) peek(MainScreen.class, "scroll", s);
 				poke(MainScreen.class, "scrollTarget", s, Math.max(0, top - 60));
 				return new double[]{0};
 			}
@@ -1128,7 +1397,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				Theme.look().font = font;
 			});
 			c.setScreen(() -> new MainScreen(null, "Appearance"));
-			shot("look-" + p.toLowerCase(java.util.Locale.ROOT));
+			shot("look-" + p.toLowerCase(Locale.ROOT));
 		}
 		// The key that opens colors and typing in a field.
 		c.setScreen(() -> new MainScreen(null, "Goals"));
