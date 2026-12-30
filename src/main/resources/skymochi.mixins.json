@@ -10,16 +10,25 @@
 		"ChatComponentMixin",
 		"ClientPacketListenerMixin",
 		"ContainerScreenAccessor",
+		"EntityMixin",
+		"EntityRenderDispatcherMixin",
+		"EntityRenderStateMixin",
+		"EntityRendererMixin",
 		"GameRendererMixin",
 		"GuiMixin",
+		"HudMixin",
+		"ItemEntityRendererMixin",
 		"ItemInHandLayerMixin",
 		"ItemInHandRendererMixin",
 		"LivingEntityMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"MultiPlayerGameModeMixin",
+		"NameTagFeatureRendererMixin",
 		"PlayerModelMixin",
-		"PlayerTabOverlayMixin"
+		"PlayerTabOverlayMixin",
+		"ScreenEffectRendererMixin",
+		"SubmitNodeCollectionMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

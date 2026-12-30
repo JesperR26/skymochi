@@ -13,7 +13,7 @@ class HeldItemsTest {
 		Config.HeldPose p = new Config.HeldPose();
 		change.accept(p);
 		PoseStack pose = new PoseStack();
-		HeldItems.inHand(pose, p, p, mirror);
+		HeldItems.inHand(pose, p, p, mirror, mirror);
 		Vector3f at = pose.last().pose().transformPosition(point, new Vector3f());
 		assertEquals(x, at.x, 1e-4F);
 		assertEquals(y, at.y, 1e-4F);
@@ -52,5 +52,35 @@ class HeldItemsTest {
 		// Tilting back brings it up.
 		check(new Vector3f(0, 1, 0), 0, 0, 1, false, p -> p.pitch = 90);
 		check(new Vector3f(1, 1, 1), 2, 2, 2, false, p -> p.size = 200);
+	}
+
+	private static Vector3f swing(float a, Consumer<Config.Held> change) {
+		Config.Held h = new Config.Held();
+		change.accept(h);
+		PoseStack pose = new PoseStack();
+		HeldItems.hit(pose, a, 1, h, 1);
+		return pose.last().pose().transformPosition(new Vector3f(0, 0.5F, 0), new Vector3f());
+	}
+
+	@Test
+	void aSwingStartsAndEndsWhereItWas() {
+		Vector3f up = new Vector3f(0, 0.5F, 0);
+		assertEquals(0, swing(0, h -> {
+		}).distance(up), 1e-4F);
+		assertEquals(0, swing(1, h -> {
+		}).distance(up), 1e-3F);
+		assertEquals(0, HeldItems.reach(0));
+		assertEquals(1, HeldItems.reach(0.3F), 0.01F);
+		assertEquals(0, HeldItems.reach(1));
+	}
+
+	@Test
+	void everyDirectionCanBeLeftOut() {
+		Vector3f up = new Vector3f(0, 0.5F, 0);
+		assertEquals(0, swing(0.3F, h -> h.swingX = h.swingY = h.swingZ = h.swingYaw = h.swingPitch = h.swingRoll = 0).distance(up), 1e-4F);
+		assertEquals(swing(0.3F, h -> h.swingYaw = h.swingPitch = h.swingRoll = 0).x, -swing(0.3F, h -> {
+			h.swingYaw = h.swingPitch = h.swingRoll = 0;
+			h.swingX = -100;
+		}).x, 1e-4F);
 	}
 }

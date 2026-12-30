@@ -6,6 +6,9 @@ import com.sun.net.httpserver.HttpServer;
 import dev.skymochi.config.Config;
 import dev.skymochi.config.HudPos;
 import dev.skymochi.config.PlayerLook;
+import dev.skymochi.config.Sizes;
+import dev.skymochi.config.Undo;
+import dev.skymochi.config.View;
 import dev.skymochi.core.Prices;
 import dev.skymochi.core.Sky;
 import dev.skymochi.cosmetics.Extras;
@@ -22,6 +25,8 @@ import dev.skymochi.gui.Rows;
 import dev.skymochi.gui.Tab;
 import dev.skymochi.gui.Theme;
 import dev.skymochi.gui.tabs.Tabs;
+import dev.skymochi.held.Blocking;
+import dev.skymochi.held.HandLooks;
 import dev.skymochi.hud.AlertHud;
 import dev.skymochi.hud.Hud;
 import dev.skymochi.hud.HudEditScreen;
@@ -46,6 +51,12 @@ import dev.skymochi.skills.Skills;
 import dev.skymochi.slayer.SlayerTracker;
 import dev.skymochi.update.UpdateScreen;
 import dev.skymochi.update.Updates;
+import dev.skymochi.world.Aim;
+import dev.skymochi.world.Limits;
+import dev.skymochi.world.Rules;
+import dev.skymochi.world.Shape;
+import dev.skymochi.world.Shapes;
+import dev.skymochi.world.WorldCommands;
 import dev.skymochi.zoom.Zoom;
 import java.lang.reflect.Field;
 import java.io.IOException;
@@ -68,8 +79,10 @@ import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
+import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -124,6 +137,16 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				heldItem();
 				return;
 			}
+			if (part.equals("hands")) {
+				hands();
+				overlays();
+				return;
+			}
+			if (part.equals("world")) {
+				others();
+				worldPages();
+				return;
+			}
 			if (part.equals("music") || part.equals("all")) music();
 			if (part.equals("music")) return;
 			if (!part.equals("menus")) {
@@ -140,6 +163,10 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				zoom();
 				thirdPerson();
 				heldItem();
+				hands();
+				overlays();
+				others();
+				worldPages();
 				cosmetics();
 			}
 			if (!part.equals("features")) {
@@ -1250,6 +1277,531 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		boolean moved = c.computeOnClient(mc -> mc.player.getAttackAnim(1) > 0);
 		c.waitTicks(20);
 		return moved;
+	}
+
+	// ---- hands, sizes, camera and overlays ----
+
+	private static Shape shape(Entity e) {
+		EntityRenderState s = net.minecraft.client.Minecraft.getInstance().getEntityRenderDispatcher().extractEntity(e, 1);
+		Shape own = ((Shape.Shaped) s).skymochi$shape();
+		return own == null ? new Shape(1, 1, 1, 1, false, false, 0, 0, 0) : own;
+	}
+
+	private static Entity find(String name) {
+		for (Entity e : net.minecraft.client.Minecraft.getInstance().level.entitiesForRendering()) {
+			if (e.getName().getString().contains(name)) return e;
+		}
+		throw new NullPointerException("no " + name);
+	}
+
+	/** Swings and takes a picture halfway. */
+	private void swinging(String name) {
+		c.waitTicks(20);
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(3);
+		c.takeScreenshot(name);
+	}
+
+	private static float swingAt() {
+		return net.minecraft.client.Minecraft.getInstance().player.getAttackAnim(1);
+	}
+
+	private void hands() {
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SWORD, "§dHeroic Aspect of the End", "ASPECT_OF_THE_END", t -> {
+		}));
+		c.waitTicks(20);
+		for (String look : HandLooks.READY) {
+			c.runOnClient(mc -> mc.getConnection().sendCommand("skymochi hand " + look));
+			c.waitTicks(10);
+			check(c.computeOnClient(mc -> HandLooks.same(HandLooks.find(look))), "the command picks the hand " + look);
+			shot("hand-" + look.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-"));
+		}
+		c.runOnClient(mc -> {
+			while (Undo.back()) {
+			}
+			Config.get().held = new Config.Held();
+			Config.get().held.hand.size = 40;
+			Config.get().held.on = false;
+		});
+		c.waitTicks(5);
+		shot("hand-switched-off");
+
+		// A look for just this sword, and one for all bows.
+		c.runOnClient(mc -> {
+			Config.Held h = Config.get().held = new Config.Held();
+			for (int i = 0; i < 2; i++) {
+				Config.ItemLook l = new Config.ItemLook();
+				l.by = i == 0 ? Config.ItemLook.ITEM : Config.ItemLook.KIND;
+				l.key = i == 0 ? "ASPECT_OF_THE_END" : "BOW";
+				l.pose.size = i == 0 ? 40 : 220;
+				h.looks.add(l);
+			}
+		});
+		c.waitTicks(5);
+		shot("hand-own-look");
+		hold(FakeSkyblock.item(Items.BOW, "§dHasty Terminator", "§7Damage: §c+310", "§6Shortbow: Instantly shoots!", "", "§d§lMYTHIC DUNGEON BOW"));
+		c.waitTicks(15);
+		shot("hand-own-look-bow");
+
+		// Swings.
+		hold(new ItemStack(Items.DIAMOND_SWORD));
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+		swinging("swing-normal");
+		c.runOnClient(mc -> Config.get().held.swingStrength = 30);
+		swinging("swing-weak");
+		c.runOnClient(mc -> {
+			Config.get().held.swingStrength = 100;
+			Config.get().held.swingStyle = Config.Held.SWING_STAB;
+		});
+		swinging("swing-stab");
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		swinging("swing-stab-f5");
+		c.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+			Config.get().held.swingStyle = Config.Held.SWING_OWN;
+		});
+		again();
+		blocking();
+		view();
+	}
+
+	/** Clicks a second time while a swing of 12 ticks is still in its first half. */
+	private float secondClick(int again) {
+		c.runOnClient(mc -> {
+			Config.get().held.swingSpeed = 50;
+			Config.get().held.swingAgain = again;
+		});
+		c.waitTicks(30);
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(4);
+		float before = c.computeOnClient(mc -> swingAt());
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(1);
+		return c.computeOnClient(mc -> swingAt()) - before;
+	}
+
+	private void again() {
+		check(secondClick(Config.Held.AGAIN_NORMAL) > 0, "the game lets the first half of a swing finish");
+		check(secondClick(Config.Held.AGAIN_RESTART) < 0, "a swing can start over");
+		c.runOnClient(mc -> Config.get().held.swingAgain = Config.Held.AGAIN_FINISH);
+		c.waitTicks(30);
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(9);
+		float late = c.computeOnClient(mc -> swingAt());
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(1);
+		check(c.computeOnClient(mc -> swingAt()) > late, "a swing can finish first");
+		c.runOnClient(mc -> Config.get().held.swingAgain = Config.Held.AGAIN_HOLD);
+		c.waitTicks(30);
+		for (int i = 0; i < 15; i++) {
+			c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+			c.waitTicks(1);
+		}
+		float low = c.computeOnClient(mc -> swingAt());
+		check(low > 0.1F && low < 0.6F, "a swing waits at the bottom, but was at " + low);
+		c.waitTicks(30);
+		check(c.computeOnClient(mc -> swingAt()) == 0, "and ends after the last click");
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+	}
+
+	private void blocking() {
+		hold(FakeSkyblock.item(Items.IRON_SWORD, "§6Heroic Hyperion", "§7Damage: §c+260", "", "§6§lLEGENDARY DUNGEON SWORD"));
+		c.waitTicks(15);
+		c.getInput().holdKey(o -> o.keyUse);
+		c.waitTicks(5);
+		check(!c.computeOnClient(mc -> Blocking.now(mc.player)), "no blocking unless you want it");
+		shot("block-off");
+		c.runOnClient(mc -> Config.get().held.block = true);
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> Blocking.now(mc.player)), "a sword blocks");
+		shot("block-on");
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(3);
+		c.takeScreenshot("block-swing");
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+		shot("block-f5");
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+		hold(new ItemStack(Items.STICK));
+		check(!c.computeOnClient(mc -> Blocking.now(mc.player)), "a stick does not block");
+		c.getInput().releaseKey(o -> o.keyUse);
+		c.waitTicks(3);
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+	}
+
+	private void view() {
+		hold(new ItemStack(Items.DIAMOND_SWORD));
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD)));
+		settle();
+		c.runOnClient(mc -> Config.get().held.fov = 110);
+		c.waitTicks(15);
+		shot("hand-fov");
+		c.runOnClient(mc -> {
+			Config.get().held.fov = 70;
+			Config.get().held.hideOff = true;
+		});
+		shot("hand-no-off");
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY));
+		hold(ItemStack.EMPTY);
+		c.runOnClient(mc -> {
+			Config.get().held.empty.size = 60;
+			Config.get().held.empty.roll = 20;
+		});
+		c.waitTicks(15);
+		shot("hand-empty-small");
+		c.runOnClient(mc -> Config.get().held.hideEmpty = true);
+		shot("hand-empty-hidden");
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+	}
+
+	private void wear(EquipmentSlot slot, ItemStack stack) {
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(slot, stack));
+		settle();
+	}
+
+	private void overlays() {
+		c.runOnClient(mc -> mc.player.snapTo(mc.player.getX(), mc.player.getY(), mc.player.getZ(), 0, 0));
+		wear(EquipmentSlot.HEAD, new ItemStack(Items.CARVED_PUMPKIN));
+		shot("pumpkin");
+		c.runOnClient(mc -> Config.get().view.pumpkin = 25);
+		shot("pumpkin-less");
+		wear(EquipmentSlot.HEAD, ItemStack.EMPTY);
+
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setRemainingFireTicks(2000));
+		settle();
+		shot("fire");
+		c.runOnClient(mc -> {
+			Config.get().view.fire = 50;
+			Config.get().view.fireHeight = 40;
+		});
+		shot("fire-less");
+		c.runOnClient(mc -> Config.get().view.fire = 0);
+		shot("fire-none");
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().clearFire());
+		settle();
+
+		command("execute at @p run fill ~-1 ~ ~-1 ~1 ~3 ~1 minecraft:water");
+		settle();
+		shot("water");
+		c.runOnClient(mc -> Config.get().view.water = 0);
+		shot("water-none");
+		command("execute at @p run fill ~-3 ~ ~-3 ~3 ~4 ~3 minecraft:air");
+		settle();
+
+		hold(new ItemStack(Items.SPYGLASS));
+		c.getInput().holdKey(o -> o.keyUse);
+		shot("spyglass");
+		c.runOnClient(mc -> Config.get().view.spyglass = 30);
+		shot("spyglass-less");
+		c.getInput().releaseKey(o -> o.keyUse);
+		hold(ItemStack.EMPTY);
+
+		c.runOnClient(mc -> mc.gameRenderer.displayItemActivation(new ItemStack(Items.TOTEM_OF_UNDYING)));
+		c.waitTicks(15);
+		c.takeScreenshot("totem");
+		c.waitTicks(40);
+		c.runOnClient(mc -> {
+			Config.get().view.totemSize = 40;
+			Config.get().view.totemHeight = 25;
+			mc.gameRenderer.displayItemActivation(new ItemStack(Items.TOTEM_OF_UNDYING));
+		});
+		c.waitTicks(15);
+		c.takeScreenshot("totem-small");
+		c.waitTicks(30);
+		c.runOnClient(mc -> Config.get().view = new View());
+	}
+
+	/** Someone in front of you, as the server would have sent them. */
+	private void stand(UUID id, String name, int number, double side) {
+		c.runOnClient(mc -> {
+			GameProfile profile = new GameProfile(id, name);
+			try {
+				((Map<UUID, PlayerInfo>) field(ClientPacketListener.class, "playerInfoMap").get(mc.getConnection())).put(id, new PlayerInfo(profile, false));
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+			RemotePlayer p = new RemotePlayer(mc.level, profile);
+			p.setId(number);
+			p.snapTo(mc.player.getX() + side, mc.player.getY(), mc.player.getZ() + 6, 180, 0);
+			p.setYBodyRot(180);
+			p.setYHeadRot(180);
+			p.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+			p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+			mc.level.addEntity(p);
+		});
+	}
+
+	private void pretend(Limits.Place place) {
+		c.runOnClient(mc -> poke(Limits.class, "pretend", null, place));
+		c.waitTicks(3);
+	}
+
+	private void others() {
+		command("gamerule spawn_mobs false");
+		command("time set noon");
+		c.runOnClient(mc -> {
+			Config.get().sizes = new Sizes();
+			mc.player.snapTo(mc.player.getX(), mc.player.getY(), mc.player.getZ(), 0, 0);
+		});
+		stand(UUID.fromString("11111111-2222-4333-8444-777777777777"), "Buddy", 91_000, -2);
+		stand(UUID.fromString("11111111-2222-2333-8444-888888888888"), "Banker", 91_001, 0);
+		String at = "execute at @p rotated 0 0 run summon minecraft:";
+		command(at + "husk ~2 ~ ~6 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Rotation:[180f,0f]}");
+		command(at + "armor_stand ~2 ~2.05 ~6 {Invisible:1b,Marker:1b,NoGravity:1b,CustomNameVisible:1b,CustomName:\"[Lv55] Zealot 13k/13k❤\"}");
+		command(at + "pig ~4 ~ ~6 {NoAI:1b,Silent:1b,HasVisualFire:1b,Rotation:[180f,0f]}");
+		command(at + "item ~-0.7 ~ ~3 {Item:{id:\"minecraft:diamond\",count:40},PickupDelay:32767,Age:-32768}");
+		command(at + "item ~0.7 ~ ~3 {Item:{id:\"minecraft:stone\",count:1},PickupDelay:32767,Age:-32768}");
+		settle();
+		c.waitTicks(20);
+		shot("others-normal");
+		check(c.computeOnClient(mc -> shape(find("Zealot")).height() == 1), "everyone starts with a normal size");
+
+		c.runOnClient(mc -> {
+			Sizes s = Config.get().sizes;
+			s.of(Sizes.Group.PLAYERS).height = s.of(Sizes.Group.PLAYERS).width = 50;
+			s.of(Sizes.Group.NPCS).height = 130;
+			s.of(Sizes.Group.MONSTERS).height = s.of(Sizes.Group.MONSTERS).width = 200;
+			s.of(Sizes.Group.MONSTERS).name = 200;
+			s.of(Sizes.Group.ANIMALS).height = s.of(Sizes.Group.ANIMALS).width = 160;
+			s.of(Sizes.Group.DROPS).height = s.of(Sizes.Group.DROPS).width = 200;
+		});
+		c.waitTicks(30);
+		checkClient("players, NPCs and mobs each have a size", () -> shape(find("Buddy")).height() == 0.5F && shape(find("Banker")).height() == 1.3F && shape(find("Husk")).height() == 2);
+		checkClient("a floating name goes up with its mob", () -> Math.abs(shape(find("Zealot")).lift() - find("Husk").getBbHeight()) < 0.2 && shape(find("Zealot")).name() == 2);
+		check(c.computeOnClient(mc -> find("Husk").getBbHeight() < 2.1F), "the hitbox stays");
+		shot("others-sized");
+		c.runOnClient(mc -> Config.get().sizes.flat = true);
+		shot("others-flat-items");
+		c.runOnClient(mc -> mc.player.setXRot(40));
+		shot("others-flat-items-close");
+		c.runOnClient(mc -> mc.player.setXRot(0));
+
+		names();
+		rules();
+		hiding();
+		limits();
+		cameraDistance();
+		c.runOnClient(mc -> {
+			mc.level.removeEntity(91_000, Entity.RemovalReason.DISCARDED);
+			mc.level.removeEntity(91_001, Entity.RemovalReason.DISCARDED);
+			((Map<UUID, PlayerInfo>) peek(ClientPacketListener.class, "playerInfoMap", mc.getConnection())).values().removeIf(p -> List.of("Buddy", "Banker").contains(p.getProfile().name()));
+			Config.get().sizes = new Sizes();
+			Config.get().view = new View();
+		});
+		command("kill @e[type=!player]");
+		settle();
+	}
+
+	private void names() {
+		c.runOnClient(mc -> {
+			Sizes s = Config.get().sizes = new Sizes();
+			s.names.background = Sizes.Names.OWN;
+			s.names.color = 0x8040A0FF;
+			s.names.shadow = true;
+			s.of(Sizes.Group.PLAYERS).name = 180;
+		});
+		shot("names-look");
+		c.runOnClient(mc -> {
+			Config.get().sizes.names.background = Sizes.Names.NORMAL;
+			Config.get().sizes.names.throughWalls = false;
+		});
+		command("execute at @p rotated 0 0 run fill ~-3 ~ ~5 ~-1 ~4 ~5 minecraft:stone");
+		settle();
+		shot("names-behind-wall-hidden");
+		c.runOnClient(mc -> Config.get().sizes.names.throughWalls = true);
+		shot("names-behind-wall");
+		command("execute at @p rotated 0 0 run fill ~-3 ~ ~5 ~-1 ~4 ~5 minecraft:air");
+		c.runOnClient(mc -> {
+			Config.get().sizes.names.readable = true;
+			Config.get().sizes.names.readableFrom = 3;
+			Config.get().sizes.names.own = true;
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+		});
+		settle();
+		shot("names-own-and-readable");
+		c.runOnClient(mc -> {
+			Config.get().sizes.names.distance = 4;
+			mc.options.setCameraType(CameraType.FIRST_PERSON);
+		});
+		shot("names-too-far");
+		c.runOnClient(mc -> Config.get().sizes = new Sizes());
+	}
+
+	private void rules() {
+		c.runOnClient(mc -> mc.player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, find("Husk").getEyePosition()));
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> {
+			Sizes.Rule r = Aim.rule(Aim.at(mc));
+			return r.by == Sizes.Rule.NAME && r.who.equals("Zealot");
+		}), "a rule for the mob you look at");
+		c.runOnClient(mc -> {
+			Sizes.Rule zealot = Aim.rule(Aim.at(mc));
+			zealot.size.height = zealot.size.width = 150;
+			zealot.glow = true;
+			Rules.add(zealot);
+			Sizes.Rule husk = new Sizes.Rule(Sizes.Rule.KIND, "minecraft:husk");
+			husk.size.height = 30;
+			Rules.add(husk);
+			Sizes.Rule buddy = new Sizes.Rule(Sizes.Rule.PLAYER, "buddy");
+			buddy.size.height = 70;
+			buddy.size.held = 250;
+			Rules.add(buddy);
+			mc.player.snapTo(mc.player.getX(), mc.player.getY(), mc.player.getZ(), 0, 0);
+		});
+		c.waitTicks(5);
+		checkClient("a name counts more than a kind", () -> shape(find("Husk")).height() == 1.5F && shape(find("Husk")).glow() != 0);
+		checkClient("one player has a size of their own", () -> shape(find("Buddy")).height() == 0.7F && shape(find("Banker")).height() == 1);
+		shot("rules");
+	}
+
+	private void hiding() {
+		c.runOnClient(mc -> {
+			Config.get().sizes = new Sizes();
+			WorldCommands.hidePlayers();
+		});
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> Shapes.hidden(find("Buddy")) && !Shapes.hidden(find("Banker")) && !Shapes.hidden(find("Husk"))), "only players are hidden");
+		shot("hidden");
+		chat("§9Party §8> §b[MVP§c+§b] Buddy§f: hello");
+		check(c.computeOnClient(mc -> !Shapes.hidden(find("Buddy"))), "your party stays");
+		chat("§eYou left the party.");
+		check(c.computeOnClient(mc -> Shapes.hidden(find("Buddy"))), "until you leave it");
+		c.runOnClient(mc -> Config.get().sizes.hiding.ghost = true);
+		shot("hidden-see-through");
+		c.runOnClient(mc -> {
+			Config.get().sizes.hiding.who = Sizes.Hiding.CLOSE;
+			Config.get().sizes.hiding.radius = 4;
+		});
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> !shape(find("Buddy")).ghost()), "not from further away");
+		c.runOnClient(mc -> {
+			WorldCommands.hidePlayers();
+			Config.get().sizes = new Sizes();
+		});
+	}
+
+	private void limits() {
+		c.runOnClient(mc -> {
+			Sizes s = Config.get().sizes;
+			s.of(Sizes.Group.PLAYERS).height = 200;
+			s.of(Sizes.Group.PLAYERS).width = 50;
+			s.of(Sizes.Group.MONSTERS).height = 200;
+			s.hiding.who = Sizes.Hiding.EVERYONE;
+			s.rules.add(new Sizes.Rule(Sizes.Rule.NAME, "Zealot"));
+			s.rules.getFirst().glow = true;
+			s.rules.getFirst().size.height = 200;
+			Config.get().view.distance = 90;
+		});
+		pretend(Limits.Place.MINIGAME);
+		check(c.computeOnClient(mc -> shape(find("Buddy")).height() == 1 && shape(find("Buddy")).width() == 1 && !Shapes.hidden(find("Buddy"))
+			&& shape(find("Husk")).height() == 1 && shape(find("Husk")).glow() == 0), "minigames leave everyone alone");
+		pretend(Limits.Place.DUNGEON);
+		check(c.computeOnClient(mc -> shape(find("Buddy")).height() == 1 && shape(find("Buddy")).width() == 0.5F && shape(find("Husk")).height() == 1), "in Dungeons players only get smaller");
+		pretend(Limits.Place.SKYBLOCK);
+		check(c.computeOnClient(mc -> shape(find("Husk")).height() == 2 && shape(find("Husk")).glow() != 0), "SkyBlock allows more");
+		check(Math.abs(cameraAway() - 4) < 0.3, "the camera stays within 4 blocks on Hypixel, but was at " + cameraAway());
+		pretend(null);
+		c.runOnClient(mc -> Config.get().sizes = new Sizes());
+	}
+
+	private double cameraAway() {
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+		c.waitTicks(40);
+		double d = c.computeOnClient(mc -> mc.gameRenderer.mainCamera().position().distanceTo(mc.player.getEyePosition()));
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+		c.waitTicks(3);
+		return d;
+	}
+
+	private void cameraDistance() {
+		check(Math.abs(cameraAway() - 9) < 0.5, "the camera goes further away, but was at " + cameraAway());
+		c.runOnClient(mc -> {
+			mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+			Config.get().view.crosshair = View.CROSSHAIR_BEHIND;
+		});
+		c.waitTicks(20);
+		shot("camera-far");
+		c.runOnClient(mc -> Config.get().view.skipFront = true);
+		c.getInput().pressKey(o -> o.keyTogglePerspective);
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> mc.options.getCameraType() == CameraType.FIRST_PERSON), "F5 can skip the view from the front");
+	}
+
+	private void worldPages() {
+		c.runOnClient(mc -> {
+			Config.get().sizes = new Sizes();
+			Config.get().view = new View();
+		});
+		c.setScreen(() -> new MainScreen(null, "Sizes"));
+		c.waitTicks(10);
+		slide("Monsters", 30, "world-sizes-sliding");
+		check(c.computeOnClient(mc -> Config.get().sizes.of(Sizes.Group.MONSTERS).height > 100 && !Config.get().sizes.of(Sizes.Group.MONSTERS).normal()), "a slider changes a size");
+		shot("world-sizes");
+
+		c.setScreen(() -> new MainScreen(null, "Rules"));
+		c.waitTicks(10);
+		clickRow("A player", 40);
+		c.getInput().typeChars("Notch");
+		c.getInput().pressKey(GLFW.GLFW_KEY_ENTER);
+		c.waitTicks(5);
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.size() == 1 && Config.get().sizes.rules.getFirst().who.equals("Notch")), "a rule for a player");
+		clickRow("Everyone in your party", 30);
+		clickRow("Outline", 20);
+		shot("world-rules");
+		scrollTo("MY PARTY");
+		shot("world-rules-party");
+		c.setScreen(() -> new MainScreen(null, "Name Tags"));
+		shot("world-names");
+		c.runOnClient(mc -> Config.get().sizes.hiding.who = Sizes.Hiding.CLOSE);
+		c.setScreen(() -> new MainScreen(null, "Hide Players"));
+		shot("world-hide");
+		c.setScreen(() -> new MainScreen(null, "Screen Effects"));
+		shot("world-screen");
+
+		// A code there and back.
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> mc.getConnection().sendCommand("skymochi share"));
+		c.waitTicks(10);
+		String code = c.computeOnClient(mc -> mc.keyboardHandler.getClipboard());
+		check(code.startsWith("SM1:"), "the code is on the clipboard");
+		c.runOnClient(mc -> {
+			while (Undo.back()) {
+			}
+			Config.get().sizes = new Sizes();
+			mc.getConnection().sendCommand("skymochi paste");
+		});
+		c.waitTicks(15);
+		shot("world-share");
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.isEmpty()), "nothing changes by itself");
+		clickRow("Try it", 20);
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.size() == 2 && Config.get().sizes.hiding.who == Sizes.Hiding.CLOSE), "trying a code");
+		shot("world-share-trying");
+		clickRow("Try it", 20);
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.isEmpty() && Config.get().sizes.of(Sizes.Group.MONSTERS).normal()), "and back");
+		clickRow("Use it", 20);
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.size() == 2 && Undo.next().equals("the code")), "using a code");
+		clickRow("Go back to before the code", 20);
+		check(c.computeOnClient(mc -> Config.get().sizes.rules.isEmpty()), "undoing it");
+
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SWORD, "§dHeroic Aspect of the End", "ASPECT_OF_THE_END", t -> {
+		}));
+		c.setScreen(() -> new MainScreen(null, "Held Item"));
+		c.waitTicks(10);
+		clickRow("Own look for this item", 20);
+		check(c.computeOnClient(mc -> Config.get().held.looks.size() == 1 && Config.get().held.looks.getFirst().key.equals("ASPECT_OF_THE_END")), "a look for the item in your hand");
+		scrollTo("WHICH ITEMS");
+		shot("held-page-own-look");
+		slide("Size", 90, "held-page-own-size");
+		check(c.computeOnClient(mc -> Config.get().held.looks.getFirst().pose.size < 100 && Config.get().held.hand.size == 100), "the sliders are for that look");
+		c.setScreen(() -> new MainScreen(null, "Camera"));
+		c.waitTicks(10);
+		scrollTo("F5");
+		shot("camera-page");
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> {
+			Config.get().held = new Config.Held();
+			Config.get().sizes = new Sizes();
+			Config.get().view = new View();
+		});
 	}
 
 	private static Outfit outfit(java.util.function.Consumer<Outfit> change) {

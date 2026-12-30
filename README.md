@@ -20,8 +20,14 @@ Your Loadout Swapper settings are copied over the first time you start the game.
 | `/skymochi tab <name>` | Opens the menu on one page |
 | `/skymochi hud` | Move, resize and switch panels on or off |
 | `/skymochi reset` | Starts a new session |
+| `/skymochi hand <name>` | Picks a ready-made hand, or one you kept |
+| `/skymochi hide` | Hides other players, or shows them again |
+| `/skymochi rule [player]` | Makes a rule for a player, or for whoever you look at |
+| `/skymochi share [part]` | Copies your hand, sizes and camera as a code |
+| `/skymochi paste` | Shows what is in the code you copied, to try it |
+| `/skymochi undo` | Goes back to before the last hand, code or reset |
 
-The keys for the menu, the waypoints and the music are in Minecraft's own controls screen.
+The keys for the menu, the waypoints, the music, hiding players and your own hand are in Minecraft's own controls screen.
 
 ## What is in it
 
@@ -54,10 +60,17 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - **Pets**: calculate one pet with its rarity and levels, or list the most profitable ones. Warns when the wrong pet is out.
 - **Leaderboards**: networth, collections, skills and more, with your own spot and a search for players.
 
-**Gear and Look**
+**Gear, World and Look**
 - **Loadouts and Armor HUD**: the original features. Choose the two loadouts by their place in the menu; they can have any name.
-- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Swing slower or faster, ignore Haste, or switch off the swing (for shortbows only, if you like) and the switch animation. The menu makes room while you drag a slider, so you see the item change. Your item can also stay in the corner of the screen in F5.
-- **Camera**: Etherwarp zooms in while you aim.
+- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Start from five ready-made hands and keep your own. One item, a kind of items (all swords) or everything with a word in its name can have its own look, and so can your other hand and your empty hand. The menu makes room while you drag a slider, so you see the item change.
+- **Swing**: slower or faster, stronger or weaker in every direction, as a swing or a stab, with or without Haste, and what a second click does. Switch it off, for shortbows only if you like. Block with your sword like in 1.8, also while you hit.
+- **Camera**: Etherwarp zooms in while you aim. In F5 you choose how far away the camera is (hold Alt and scroll), which views you get and when there is a crosshair.
+- **Sizes**: how big you, other players, NPCs, monsters, neutral mobs, animals, bosses, armor stands and dropped items look to you. Bosses, NPCs and player-shaped mobs on SkyBlock are recognized by themselves, and floating names move along with their mob. Dropped items can lie on the ground.
+- **Rules**: one player, your party, a kind of mob or everything with a word in its name gets its own size, an outline, or disappears. Look at someone and click Add.
+- **Name Tags**: size, background, shadow, through walls or not, your own in F5, and names that stay readable from far away.
+- **Hide Players**: everyone or only who is close, gone or see-through, on the islands you choose. Your party and the players you name stay.
+- **Screen Effects**: less fire, pumpkin, powder snow, water, portal and spyglass, and the size, time and place of the totem.
+- **Share**: all of this as one line of text. Someone else sees what is in it, picks parts, tries it and can go back.
 - **HUD & Alerts**: every panel in one place.
 - **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 
@@ -84,6 +97,10 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - Your own capes are stored in `config/skymochi/capes`. Other players only see one after the owner of the sharing server approves it.
 - Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Music Player page.
 - With your own Spotify key you log in on Spotify's site in your browser, so the mod never sees your password. What Spotify gives back is stored on your PC in `config/skymochi/spotify.json`. Don't share that file. The key falls under Spotify's developer terms.
+- Sizes, hands and hidden players are only how it looks to you. Hitboxes and what you can reach stay the same.
+- On Hypixel the World pages hold back by themselves, so nobody gets an edge: the camera stays within 4 blocks, players get no outline, and mobs only while you can see them. In Dungeons players can only get smaller. In minigames everyone but you stays normal.
+- If you also have the mod Scale Me, take it out of your `mods` folder. Both change the same things, so sizes would count twice.
+- Your party is read from chat. If you were in one before you started the game, type `/party list` once.
 - Prices come from the internet. You can switch that off on the Session page.
 - To know about updates, the mod asks GitHub for the newest release when the game starts and then once an hour. You can switch that off on the HUD & Alerts page.
 

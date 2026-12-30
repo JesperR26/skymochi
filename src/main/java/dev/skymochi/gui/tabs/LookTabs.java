@@ -2,6 +2,7 @@ package dev.skymochi.gui.tabs;
 
 import dev.skymochi.config.Config;
 import dev.skymochi.config.Look;
+import dev.skymochi.config.View;
 import dev.skymochi.gui.Backgrounds;
 import dev.skymochi.gui.MainScreen;
 import dev.skymochi.gui.Pictures;
@@ -11,6 +12,7 @@ import dev.skymochi.gui.Theme;
 import dev.skymochi.hud.AlertHud;
 import dev.skymochi.hud.Hud;
 import dev.skymochi.hud.HudWidget;
+import dev.skymochi.world.Limits;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntConsumer;
@@ -22,7 +24,30 @@ final class LookTabs {
 
 	static final class Camera extends Tab {
 		Camera() {
-			super("Camera", "Zoom in while you aim an Etherwarp, or with a key");
+			super("Camera", "Zoom, and where the camera is in F5");
+		}
+
+		@Override
+		public boolean showsGame() {
+			return true;
+		}
+
+		private static void thirdPerson(List<Rows.Row> rows, MainScreen screen) {
+			View c = Config.get().view;
+			rows.add(Parts.section("F5"));
+			rows.add(new Rows.Slider("Distance", null, View.NEAR, View.FAR, 5, () -> c.distance, v -> c.distance = v, v -> v / 10.0 + " blocks"));
+			rows.add(new Rows.Info(() -> Limits.shortCamera() ? List.of(Rows.InfoLine.of("On Hypixel it stops at 4 blocks, so you never see more than others", Parts.l().warn)) : List.of()));
+			rows.add(new Rows.Toggle("Scroll to move it", "While you hold the key below. Going back to first person puts it back", () -> c.scroll, v -> {
+				c.scroll = v;
+				screen.refresh();
+			}));
+			if (c.scroll) rows.add(new Rows.KeyBind("Key to scroll with", null, () -> c.scrollKey, v -> c.scrollKey = v));
+			rows.add(new Rows.Dropdown("F5 goes to", null, () -> List.of("Both views", "Only behind you", "Only the front"),
+				() -> c.skipFront ? 1 : c.skipBehind ? 2 : 0, v -> {
+					c.skipFront = v == 1;
+					c.skipBehind = v == 2;
+				}));
+			rows.add(new Rows.Dropdown("Crosshair", null, () -> List.of("Only in first person", "Also from behind", "Always", "Never"), () -> c.crosshair, v -> c.crosshair = v));
 		}
 
 		@Override
@@ -35,6 +60,7 @@ final class LookTabs {
 			rows.add(new Rows.Toggle("Smooth", "Glides in and out", () -> c.smooth, v -> c.smooth = v));
 			rows.add(new Rows.Toggle("Slower mouse", "Keeps aiming as easy as without zoom", () -> c.slowMouse, v -> c.slowMouse = v));
 			rows.add(new Rows.KeyBind("Zoom key", "Zoom with any item while you hold this", () -> c.key, v -> c.key = v));
+			thirdPerson(rows, screen);
 		}
 	}
 

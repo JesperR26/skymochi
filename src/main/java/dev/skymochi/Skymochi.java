@@ -3,6 +3,8 @@ package dev.skymochi;
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import com.mojang.brigadier.suggestion.Suggestions;
+import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import dev.skymochi.config.Config;
 import dev.skymochi.core.Keys;
 import dev.skymochi.core.Menus;
@@ -16,6 +18,7 @@ import dev.skymochi.drops.DropTracker;
 import dev.skymochi.dungeon.DungeonTracker;
 import dev.skymochi.fishing.TrophyLog;
 import dev.skymochi.gui.MainScreen;
+import dev.skymochi.held.HandLooks;
 import dev.skymochi.hud.ChestOverlay;
 import dev.skymochi.hud.Hud;
 import dev.skymochi.hud.HudEditScreen;
@@ -36,7 +39,17 @@ import dev.skymochi.skills.Skills;
 import dev.skymochi.slayer.SlayerTracker;
 import dev.skymochi.swap.SwapHandler;
 import dev.skymochi.update.Updates;
+import dev.skymochi.world.Limits;
+import dev.skymochi.world.Party;
+import dev.skymochi.world.Shapes;
+import dev.skymochi.world.Share;
+import dev.skymochi.world.WorldCommands;
+import dev.skymochi.zoom.ThirdPerson;
 import dev.skymochi.zoom.Zoom;
+import java.util.Arrays;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
@@ -66,6 +79,8 @@ public class Skymochi implements ClientModInitializer {
 	private static KeyMapping openMenu;
 	private static KeyMapping nextWaypoint;
 	private static KeyMapping previousWaypoint;
+	private static KeyMapping hidePlayers;
+	private static KeyMapping ownHand;
 	private static boolean swapWasDown;
 	private static Runnable nextTick;
 
@@ -96,6 +111,8 @@ public class Skymochi implements ClientModInitializer {
 		openMenu = key("open_menu", category);
 		nextWaypoint = key("next_waypoint", category);
 		previousWaypoint = key("previous_waypoint", category);
+		hidePlayers = key("hide_players", category);
+		ownHand = key("own_hand", category);
 		Music.keys(key("music_previous", category, GLFW.GLFW_KEY_LEFT), key("music_play_pause", category, GLFW.GLFW_KEY_DOWN),
 			key("music_next", category, GLFW.GLFW_KEY_RIGHT));
 
@@ -120,7 +137,10 @@ public class Skymochi implements ClientModInitializer {
 		LivingEntityRenderLayerRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
 			if (renderer instanceof AvatarRenderer<?> avatar) helper.register(new CosmeticLayer(avatar));
 		});
-		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> saveAll());
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> {
+			saveAll();
+			Party.clear();
+		});
 		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> saveAll());
 	}
 
@@ -140,7 +160,33 @@ public class Skymochi implements ClientModInitializer {
 				.executes(c -> {
 					String tab = StringArgumentType.getString(c, "name");
 					return later(() -> Minecraft.getInstance().gui.setScreen(new MainScreen(null, tab)));
-				})));
+				})))
+			.then(ClientCommands.literal("undo").executes(c -> later(WorldCommands::undo)))
+			.then(ClientCommands.literal("paste").executes(c -> later(WorldCommands::paste)))
+			.then(ClientCommands.literal("share").executes(c -> later(() -> WorldCommands.share("")))
+				.then(ClientCommands.argument("part", StringArgumentType.word()).suggests((c, b) -> suggest(b, Arrays.stream(Share.Part.values()).map(p -> p.id)))
+					.executes(c -> {
+						String part = StringArgumentType.getString(c, "part");
+						return later(() -> WorldCommands.share(part));
+					})))
+			.then(ClientCommands.literal("hand").then(ClientCommands.argument("look", StringArgumentType.greedyString()).suggests((c, b) -> suggest(b, HandLooks.names().stream()))
+				.executes(c -> {
+					String look = StringArgumentType.getString(c, "look");
+					return later(() -> WorldCommands.hand(look));
+				})))
+			.then(ClientCommands.literal("hide").executes(c -> later(WorldCommands::hidePlayers)))
+			.then(ClientCommands.literal("rule").executes(c -> later(() -> WorldCommands.rule("")))
+				.then(ClientCommands.argument("player", StringArgumentType.word()).suggests((c, b) -> suggest(b, c.getSource().getOnlinePlayerNames().stream()))
+					.executes(c -> {
+						String player = StringArgumentType.getString(c, "player");
+						return later(() -> WorldCommands.rule(player));
+					})));
+	}
+
+	private static CompletableFuture<Suggestions> suggest(SuggestionsBuilder b, Stream<String> words) {
+		String typed = b.getRemainingLowerCase();
+		words.filter(w -> w.toLowerCase(Locale.ROOT).startsWith(typed)).forEach(b::suggest);
+		return b.buildFuture();
 	}
 
 	/** Chat closes itself after a command runs, so opening a screen has to wait for the next tick. */
@@ -169,6 +215,8 @@ public class Skymochi implements ClientModInitializer {
 		while (openMenu.consumeClick()) openMenu(mc);
 		while (nextWaypoint.consumeClick()) Nucleus.next();
 		while (previousWaypoint.consumeClick()) Nucleus.previous();
+		while (hidePlayers.consumeClick()) WorldCommands.hidePlayers();
+		while (ownHand.consumeClick()) WorldCommands.ownHand();
 
 		boolean down = Keys.isDown(mc, Config.get().swapKey);
 		if (down && !swapWasDown && mc.gui.screen() == null && mc.player != null && Config.get().enabled) SwapHandler.start(mc);
@@ -176,10 +224,13 @@ public class Skymochi implements ClientModInitializer {
 		SwapHandler.tick(mc);
 
 		Zoom.tick(mc);
+		ThirdPerson.tick(mc);
 		Cosmetics.tick(mc);
 		Music.tick(mc);
 		Updates.tick(mc);
 		Sky.tick(mc);
+		Limits.tick(mc);
+		Shapes.tick(mc);
 		Menus.tick(mc);
 		SessionEngine.tick(mc);
 		if (!Sky.onSkyblock()) return;
@@ -207,6 +258,7 @@ public class Skymochi implements ClientModInitializer {
 			return;
 		}
 		Boards.onChat(text);
+		Party.onChat(text);
 		if (!Sky.onSkyblock()) return;
 		Gains.onChat(message, text);
 		SlayerTracker.onChat(text);
