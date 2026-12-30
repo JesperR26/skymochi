@@ -2,5 +2,8 @@
 	"key.category.skymochi.main": "SkyMochi",
 	"key.skymochi.open_menu": "Open menu",
 	"key.skymochi.next_waypoint": "Next waypoint",
-	"key.skymochi.previous_waypoint": "Previous waypoint"
+	"key.skymochi.previous_waypoint": "Previous waypoint",
+	"key.skymochi.music_previous": "Music: back",
+	"key.skymochi.music_play_pause": "Music: play and pause",
+	"key.skymochi.music_next": "Music: skip"
 }

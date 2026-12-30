@@ -11,3 +11,6 @@ run/
 bin/
 .DS_Store
 logs/
+
+# The pretend Spotify
+obj/

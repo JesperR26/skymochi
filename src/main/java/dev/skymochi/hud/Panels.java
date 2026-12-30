@@ -71,6 +71,7 @@ public final class Panels {
 		Hud.add(new TextPanel("skill", "Skill Training", false, 0.99F, 0.6F, () -> Sky.onSkyblock() && Skills.perHour(Skills.lastSkill()) > 0, Panels::skill));
 		Hud.add(new TextPanel("trophies", "Trophy Log", false, 0.99F, 0.3F, () -> Sky.inArea("Crimson Isle", "Lotus Atoll"), Panels::trophies));
 		Hud.add(new TextPanel("totals", "All Sessions", false, 0.01F, 0.9F, () -> Sky.onSkyblock(), Panels::totals));
+		Hud.add(new MusicHud());
 		Hud.add(new AlertHud());
 	}
 

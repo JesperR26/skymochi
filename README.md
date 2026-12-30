@@ -6,7 +6,7 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.2.2.jar` in your `mods` folder.
+3. Put `skymochi-2.3.0.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -19,7 +19,7 @@ Your Loadout Swapper settings are copied over the first time you start the game.
 | `/skymochi hud` | Move, resize and switch panels on or off |
 | `/skymochi reset` | Starts a new session |
 
-The keys for the menu and the waypoints are in Minecraft's own controls screen.
+The keys for the menu, the waypoints and the music are in Minecraft's own controls screen.
 
 ## What is in it
 
@@ -58,6 +58,9 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - **HUD & Alerts**: every panel in one place.
 - **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 
+**Music**
+- **Spotify**: the song that is on with its cover, the time and the lyrics line by line. Go back, pause and skip with keys you choose (the left, down and right arrow at first). It follows the Spotify app on the same Windows PC, so there is no login and you don't need Premium.
+
 **Cosmetics**
 - **Capes**: 57 designs with cloth physics, many of them moving, the black portal among them. Or your own picture: click the plus or drop a file on the menu, then zoom and move it.
 - **Name**: another name with up to 12 colors, 8 kinds of movement, a color per letter, bold and other styles, a shadow color and symbols. There are 16 ready-made looks, and you choose where it shows.
@@ -73,6 +76,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - Leaderboards are off until you switch them on, because Elite SkyBlock asks public projects for permission first.
 - Cosmetics are only shared once the [sharing server](cosmetics-server/README.md) runs. Until then you see your own.
 - Your own capes are stored in `config/skymochi/capes`. Other players only see one after the owner of the sharing server approves it.
+- Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Spotify page.
 - Prices come from the internet. You can switch that off on the Session page.
 
 ## Build it yourself
@@ -91,6 +95,7 @@ The mod this started from and both lists of wishes are in `original`.
 
 - Item names, pet and slayer numbers: [NotEnoughUpdates repository](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO) (MIT)
 - Prestige fees: [SkyHanni repository](https://github.com/hannibal002/SkyHanni-REPO)
+- Lyrics: [LRCLIB](https://lrclib.net)
 - Prices: [SkyHelper](https://github.com/SkyHelperBot/Prices)
 - Leaderboards: [Elite SkyBlock](https://eliteskyblock.com)
 - Golden Dragon levels: [SkyCrypt](https://github.com/SkyCryptWebsite/SkyCrypt)

@@ -29,6 +29,7 @@ public class Config {
 	public static final int MAX_LOADOUT = 12;
 	public static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 	private static Config instance = new Config();
+	private static boolean showingDefaults;
 
 	/** Which version wrote the file, so changed defaults can reach existing files once. */
 	public int version = 0;
@@ -81,6 +82,7 @@ public class Config {
 	public Cosmetics cosmetics = new Cosmetics();
 	public Alerts alerts = new Alerts();
 	public Prices prices = new Prices();
+	public Music music = new Music();
 
 	public static class Session {
 		public boolean pauseWhenIdle = true;
@@ -280,8 +282,29 @@ public class Config {
 		public int taxTenths = 13;
 	}
 
+	public static class Music {
+		public boolean cover = true;
+		public int coverSize = 40;
+		public int width = 200;
+		public boolean time = true;
+		public boolean lyrics = true;
+		public int lyricLines = 3;
+		/** 0 scroll, 1 fade, 2 at once. */
+		public int lyricMotion = 0;
+		/** How much sooner the words come, in milliseconds. */
+		public int lyricShift = 0;
+		public boolean hideWhenPaused = false;
+		/** Follow other apps when Spotify is not there. */
+		public boolean otherApps = false;
+	}
+
 	public static Config get() {
 		return instance;
+	}
+
+	/** Whether this is inside {@link #withDefaults}, for settings that are kept somewhere else. */
+	public static boolean showingDefaults() {
+		return showingDefaults;
 	}
 
 	/** Lets the menu look at what everything is on a fresh install. Only for reading, on the game thread. */
@@ -289,9 +312,11 @@ public class Config {
 		Config real = instance;
 		instance = new Config();
 		instance.clamp();
+		showingDefaults = true;
 		try {
 			look.run();
 		} finally {
+			showingDefaults = false;
 			instance = real;
 		}
 	}
@@ -475,6 +500,12 @@ public class Config {
 		cosmetics.capeWind = Math.clamp(cosmetics.capeWind, 0, 300);
 		if (alerts == null) alerts = new Alerts();
 		if (prices == null) prices = new Prices();
+		if (music == null) music = new Music();
+		music.coverSize = Math.clamp(music.coverSize, 30, 90);
+		music.width = Math.clamp(music.width, 130, 320);
+		music.lyricLines = Math.clamp(music.lyricLines, 1, 7);
+		music.lyricMotion = Math.clamp(music.lyricMotion, 0, 2);
+		music.lyricShift = Math.clamp(music.lyricShift, -3000, 3000);
 		session.idleSeconds = Math.clamp(session.idleSeconds, 15, 600);
 		zoom.percent = Math.clamp(zoom.percent, 110, 1000);
 		if (zoom.key == null) zoom.key = "key.keyboard.unknown";
