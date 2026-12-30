@@ -2,6 +2,7 @@ package dev.skymochi.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.skymochi.held.HeldItems;
+import dev.skymochi.world.Shapes;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.entity.layers.ItemInHandLayer;
 import net.minecraft.client.renderer.entity.state.ArmedEntityRenderState;
@@ -25,5 +26,6 @@ public class ItemInHandLayerMixin {
 	private void skymochi$inHand(ArmedEntityRenderState state, ItemStackRenderState item, ItemStack stack, HumanoidArm arm, PoseStack pose, SubmitNodeCollector out, int light,
 		CallbackInfo ci) {
 		HeldItems.inHand(pose, state, arm);
+		Shapes.held(pose, state);
 	}
 }

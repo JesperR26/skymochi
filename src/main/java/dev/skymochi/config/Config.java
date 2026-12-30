@@ -81,6 +81,8 @@ public class Config {
 	public Fishing fishing = new Fishing();
 	public Zoom zoom = new Zoom();
 	public Held held = new Held();
+	public Sizes sizes = new Sizes();
+	public View view = new View();
 	public Crimson crimson = new Crimson();
 	public Boards boards = new Boards();
 	public Cosmetics cosmetics = new Cosmetics();
@@ -229,18 +231,136 @@ public class Config {
 
 	/** What you hold. Everything starts as the game has it. */
 	public static class Held {
+		public static final int SWING_OWN = 0;
+		public static final int SWING_HIT = 1;
+		public static final int SWING_STAB = 2;
+		public static final int AGAIN_NORMAL = 0;
+		public static final int AGAIN_RESTART = 1;
+		public static final int AGAIN_FINISH = 2;
+		public static final int AGAIN_HOLD = 3;
+		/** Off shows everything the way the game does, without losing the settings. */
+		public boolean on = true;
 		/** In first person, and in the corner of the screen in F5. */
 		public HeldPose hand = new HeldPose();
 		/** In the hand of your character. */
 		public HeldPose body = new HeldPose();
 		/** The character's hand takes the size and rotation of first person. */
 		public boolean sameInHand = true;
+		/** The other hand mirrors the first one. */
+		public boolean offSame = true;
+		public HeldPose off = new HeldPose();
+		public boolean hideOff = false;
+		public HeldPose empty = new HeldPose();
+		public boolean hideEmpty = false;
+		/** Eating, drinking and drawing a bow look the way the game has them. */
+		public boolean restWhileUsing = false;
+
+		/** The field of view of just your hands. */
+		public int fov = 70;
+		public int sway = 100;
+		public int bob = 100;
+		/** How far items go down when you switch, in percent. */
+		public int dip = 100;
+		public boolean noHitDip = false;
+
 		/** In percent of the normal speed. */
 		public int swingSpeed = 100;
 		public boolean ignoreHaste = false;
 		public boolean noSwing = false;
 		public boolean noBowSwing = false;
 		public boolean noSwitch = false;
+		public int swingStyle = SWING_OWN;
+		/** What a new click does while the last swing still goes. */
+		public int swingAgain = AGAIN_NORMAL;
+		public int swingStrength = 100;
+		public boolean swingFollowsSize = false;
+		/** Every direction of a swing, in percent of normal. */
+		public int swingX = 100;
+		public int swingY = 100;
+		public int swingZ = 100;
+		public int swingYaw = 100;
+		public int swingPitch = 100;
+		public int swingRoll = 100;
+
+		/** Holding right click blocks with a sword, like in 1.8. Only how it looks. */
+		public boolean block = false;
+		public boolean blockSwing = true;
+
+		/** Looks for one item or a kind of items. The most exact one counts. */
+		public List<ItemLook> looks = new ArrayList<>();
+		/** Hands the player kept to go back to. */
+		public List<KeptHand> kept = new ArrayList<>();
+
+		void clamp() {
+			if (hand == null) hand = new HeldPose();
+			if (body == null) body = new HeldPose();
+			if (off == null) off = new HeldPose();
+			if (empty == null) empty = new HeldPose();
+			hand.clamp();
+			body.clamp();
+			off.clamp();
+			empty.clamp();
+			fov = Math.clamp(fov, 30, 120);
+			sway = Math.clamp(sway, 0, 300);
+			bob = Math.clamp(bob, 0, 300);
+			dip = Math.clamp(dip, 0, 100);
+			swingSpeed = Math.clamp(swingSpeed, 25, 300);
+			swingStyle = Math.clamp(swingStyle, 0, 2);
+			swingAgain = Math.clamp(swingAgain, 0, 3);
+			swingStrength = Math.clamp(swingStrength, 0, 200);
+			swingX = Math.clamp(swingX, -200, 200);
+			swingY = Math.clamp(swingY, -200, 200);
+			swingZ = Math.clamp(swingZ, -200, 200);
+			swingYaw = Math.clamp(swingYaw, -200, 200);
+			swingPitch = Math.clamp(swingPitch, -200, 200);
+			swingRoll = Math.clamp(swingRoll, -200, 200);
+			if (looks == null) looks = new ArrayList<>();
+			looks.removeIf(l -> l == null || l.key == null || l.key.isBlank());
+			if (looks.size() > 200) looks = new ArrayList<>(looks.subList(0, 200));
+			looks.forEach(ItemLook::clamp);
+			if (kept == null) kept = new ArrayList<>();
+			kept.removeIf(k -> k == null || k.name == null || k.held == null);
+			for (KeptHand k : kept) {
+				// A kept hand never holds others, which would nest without end.
+				k.held.looks = new ArrayList<>();
+				k.held.kept = new ArrayList<>();
+				k.held.clamp();
+			}
+		}
+	}
+
+	/** How one item, or every item of a kind, looks in your hand. */
+	public static class ItemLook {
+		/** The SkyBlock id, or the one of the game when it has none. */
+		public static final int ITEM = 0;
+		/** SWORD, BOW and so on, see {@link dev.skymochi.held.ItemKinds}. */
+		public static final int KIND = 1;
+		public static final int NAME = 2;
+		public static final int BLOCK_LIKE_THE_REST = 0;
+		public static final int BLOCK_ALWAYS = 1;
+		public static final int BLOCK_NEVER = 2;
+		public boolean on = true;
+		public int by = ITEM;
+		public String key = "";
+		/** What the menu calls it. */
+		public String name = "";
+		public HeldPose pose = new HeldPose();
+		public int block = BLOCK_LIKE_THE_REST;
+
+		void clamp() {
+			by = Math.clamp(by, 0, 2);
+			block = Math.clamp(block, 0, 2);
+			if (name == null || name.isBlank()) name = key;
+			if (name.length() > 60) name = name.substring(0, 60);
+			if (key.length() > 100) key = key.substring(0, 100);
+			if (pose == null) pose = new HeldPose();
+			pose.clamp();
+		}
+	}
+
+	public static class KeptHand {
+		public String name = "";
+		public Held held = new Held();
 	}
 
 	public static class HeldPose {
@@ -254,6 +374,18 @@ public class Config {
 		public int yaw = 0;
 		public int pitch = 0;
 		public int roll = 0;
+
+		public HeldPose copy() {
+			HeldPose p = new HeldPose();
+			p.size = size;
+			p.x = x;
+			p.y = y;
+			p.z = z;
+			p.yaw = yaw;
+			p.pitch = pitch;
+			p.roll = roll;
+			return p;
+		}
 
 		void clamp() {
 			size = Math.clamp(size, 10, BIGGEST);
@@ -517,7 +649,7 @@ public class Config {
 		return trackedDrops;
 	}
 
-	private void clamp() {
+	public void clamp() {
 		setA = Math.clamp(setA, 1, MAX_LOADOUT);
 		setB = Math.clamp(setB, 1, MAX_LOADOUT);
 		ping = Math.clamp(ping, 0, 1000);
@@ -553,11 +685,11 @@ public class Config {
 		if (fishing == null) fishing = new Fishing();
 		if (zoom == null) zoom = new Zoom();
 		if (held == null) held = new Held();
-		if (held.hand == null) held.hand = new HeldPose();
-		if (held.body == null) held.body = new HeldPose();
-		held.hand.clamp();
-		held.body.clamp();
-		held.swingSpeed = Math.clamp(held.swingSpeed, 25, 300);
+		held.clamp();
+		if (sizes == null) sizes = new Sizes();
+		sizes.clamp();
+		if (view == null) view = new View();
+		view.clamp();
 		if (crimson == null) crimson = new Crimson();
 		if (boards == null) boards = new Boards();
 		if (cosmetics == null) cosmetics = new Cosmetics();

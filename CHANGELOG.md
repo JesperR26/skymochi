@@ -2,6 +2,13 @@
 
 Each version starts with a line like `## 2.5.0`. The points under it are shown on the GitHub release and in the "Update available" note in the game, so keep them short.
 
+## 2.8.0
+
+- New World pages: your own size for players, NPCs, mobs, bosses and dropped items, rules for one player or mob, name tags, hiding players, and less fire, pumpkin or water on your screen
+- Held Item: ready-made hands, a look per item, the other and the empty hand, swing styles and sword blocking like in 1.8
+- Camera: how far away it is in F5, also with Alt and the scroll wheel, and the crosshair there
+- Share all of it with a code, and undo what you don't like
+
 ## 2.7.1
 
 - Swapping works with loadouts you gave your own name
