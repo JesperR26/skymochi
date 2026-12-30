@@ -1,0 +1,45 @@
+name: release
+
+# When a new version (see gradle.properties) is merged, this makes the GitHub release with the jar.
+# The mod looks at the newest release to tell players there is an update.
+on:
+  push:
+    branches: ['claude/project-thread-2oupnt', 'main']
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: version
+        run: |
+          version=$(sed -n 's/^version=//p' gradle.properties | tr -d '\r')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$GH_REPO/releases" --paginate --jq '.[].tag_name' | grep -qxF "v$version"; then
+            echo "There is already a release of $version" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new
+        uses: gradle/actions/wrapper-validation@v6
+      - if: steps.version.outputs.new
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - if: steps.version.outputs.new
+        run: ./gradlew build
+      - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          .github/release-notes.sh "$VERSION" > build/notes.md
+          gh release create "v$VERSION" "build/libs/skymochi-$VERSION.jar" --target "$GITHUB_SHA" --title "SkyMochi $VERSION" --notes-file build/notes.md --latest
