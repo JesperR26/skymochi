@@ -113,6 +113,10 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			String part = System.getProperty("skymochi.test", "all");
 			updateWhilePlaying(github);
 			if (part.equals("update")) return;
+			if (part.equals("loadouts")) {
+				loadoutSwap();
+				return;
+			}
 			if (part.equals("held")) {
 				thirdPerson();
 				heldItem();
@@ -805,19 +809,41 @@ public class SkymochiClientTest implements FabricClientGameTest {
 	private void loadoutSwap() {
 		c.runOnClient(mc -> {
 			Config.get().swapKey = "key.keyboard.r";
-			Config.get().setA = 1;
-			Config.get().setB = 3;
 			Config.get().ping = 50;
+		});
+		swapBothWays("loadouts with their first name", 1, 3, java.util.Map.of());
+		swapBothWays("renamed loadouts", 1, 3, java.util.Map.of(1, "§6Mining", 3, "§d§lDiana ✿"));
+		swapBothWays("one renamed loadout", 2, 4, java.util.Map.of(4, "§bLocked in"));
+		swapBothWays("names that look like another loadout", 2, 3, java.util.Map.of(1, "§aLoadout 3", 3, "§aLoadout 1"));
+
+		// Loadout 5 is empty and 8 is locked: nothing happens, whatever the others are called.
+		for (int other : new int[] {5, 8}) {
+			FakeSkyblock.equipped = 1;
+			swap(1, other);
+			check(FakeSkyblock.equipped == 1, "loadout " + other + " can't be equipped, was " + FakeSkyblock.equipped);
+		}
+		FakeSkyblock.loadoutNames = java.util.Map.of();
+		c.runOnClient(mc -> Config.get().setB = 3);
+	}
+
+	private void swapBothWays(String what, int a, int b, java.util.Map<Integer, String> names) {
+		FakeSkyblock.loadoutNames = names;
+		FakeSkyblock.equipped = a;
+		swap(a, b);
+		check(FakeSkyblock.equipped == b, what + ": the key equips loadout " + b + ", was " + FakeSkyblock.equipped);
+		check(c.computeOnClient(mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu), what + ": the menu is closed again");
+		swap(a, b);
+		check(FakeSkyblock.equipped == a, what + ": a second press swaps back, was " + FakeSkyblock.equipped);
+	}
+
+	private void swap(int a, int b) {
+		c.runOnClient(mc -> {
+			Config.get().setA = a;
+			Config.get().setB = b;
 			dev.skymochi.swap.SwapHandler.start(mc);
 		});
 		c.waitFor(mc -> !dev.skymochi.swap.SwapHandler.isActive(), 100);
 		settle();
-		check(FakeSkyblock.equipped == 3, "the hidden menu equips loadout 3, was " + FakeSkyblock.equipped);
-		check(c.computeOnClient(mc -> mc.gui.screen() == null && mc.player.containerMenu == mc.player.inventoryMenu), "the menu is closed again");
-		c.runOnClient(dev.skymochi.swap.SwapHandler::start);
-		c.waitFor(mc -> !dev.skymochi.swap.SwapHandler.isActive(), 100);
-		settle();
-		check(FakeSkyblock.equipped == 1, "a second press swaps back");
 	}
 
 	private void slayer() throws ReflectiveOperationException {
