@@ -29,6 +29,9 @@ import dev.skymochi.mining.Mineshafts;
 import dev.skymochi.mining.MiningBlock;
 import dev.skymochi.mining.MiningSpeed;
 import dev.skymochi.mining.Nucleus;
+import dev.skymochi.music.Lyrics;
+import dev.skymochi.music.Music;
+import dev.skymochi.music.Player;
 import dev.skymochi.pets.PetWatch;
 import dev.skymochi.rng.MeterProfit;
 import dev.skymochi.rng.RngMeters;
@@ -97,6 +100,8 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			prices();
 			// Both halves can run at the same time in two game folders.
 			String part = System.getProperty("skymochi.test", "all");
+			if (part.equals("music") || part.equals("all")) music();
+			if (part.equals("music")) return;
 			if (!part.equals("menus")) {
 				loadoutSwap();
 				slayer();
@@ -254,6 +259,157 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			Map.entry("LVL_100_LEGENDARY_GRIFFIN", 62e6), Map.entry("LVL_1_LEGENDARY_ENDERMAN", 45e6), Map.entry("LVL_100_LEGENDARY_ENDERMAN", 71e6),
 			Map.entry("LVL_1_LEGENDARY_GOLDEN_DRAGON", 603e6), Map.entry("LVL_200_LEGENDARY_GOLDEN_DRAGON", 785e6))));
 		check(c.computeOnClient(mc -> Prices.ready()), "prices are set");
+	}
+
+	/** A music app with two songs and an odd one out, which no lyrics are known for. */
+	private static final class FakePlayer implements Player {
+		private static final String[] TITLES = {"Mochi in the Morning", "A Song With a Title That Is Much Too Long for the Panel", "Humming"};
+		volatile int song;
+		volatile boolean playing = true;
+		volatile long started = System.currentTimeMillis() - 9_000;
+		volatile long stoppedAt;
+
+		@Override
+		public Now now(boolean others) {
+			return playing ? new Now(TITLES[song], "The Testers", "Album " + song, true, 0, started, 200_000)
+				: new Now(TITLES[song], "The Testers", "Album " + song, false, stoppedAt, started, 200_000);
+		}
+
+		@Override
+		public byte[] cover(boolean others) throws IOException {
+			java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(300, 300, java.awt.image.BufferedImage.TYPE_INT_RGB);
+			java.awt.Graphics2D g = img.createGraphics();
+			g.setPaint(new java.awt.GradientPaint(0, 0, new java.awt.Color(song == 0 ? 0xFF9A3C : 0x3C7BFF), 300, 300, new java.awt.Color(song == 0 ? 0x7A1FA2 : 0x0BD3A7)));
+			g.fillRect(0, 0, 300, 300);
+			g.setColor(java.awt.Color.WHITE);
+			g.fillOval(90, 90, 120, 120);
+			g.dispose();
+			java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+			javax.imageio.ImageIO.write(img, "png", out);
+			return out.toByteArray();
+		}
+
+		@Override
+		public boolean press(Button b, boolean others) {
+			long now = System.currentTimeMillis();
+			if (b == Button.PLAY_PAUSE) {
+				if (playing) stoppedAt = now - started;
+				else started = now - stoppedAt;
+				playing = !playing;
+			} else {
+				song = Math.floorMod(song + (b == Button.NEXT ? 1 : -1), 3);
+				started = now;
+			}
+			return true;
+		}
+	}
+
+	private void music() {
+		HttpServer server;
+		try {
+			server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+		} catch (IOException e) {
+			throw new IllegalStateException(e);
+		}
+		server.createContext("/api", x -> {
+			String q = x.getRequestURI().getQuery();
+			StringBuilder lrc = new StringBuilder();
+			for (int i = 0; i < 40; i++) {
+				lrc.append("[%02d:%02d.00] ".formatted(i * 4 / 60, i * 4 % 60)).append(i % 7 == 6 ? "" : i % 3 == 1 ? "A longer line of this song that needs two rows, number " + i : "Line number " + i).append("\n");
+			}
+			boolean known = !q.contains("Humming");
+			boolean search = x.getRequestURI().getPath().endsWith("search");
+			// The long one is only found by searching.
+			boolean hit = known && (search || q.contains("Mochi"));
+			String song = new Gson().toJson(Map.of("artistName", "The Testers", "duration", 200, "instrumental", false, "syncedLyrics", lrc.toString()));
+			byte[] answer = (search ? hit ? "[" + song + "]" : "[]" : hit ? song : "{}").getBytes(StandardCharsets.UTF_8);
+			x.sendResponseHeaders(search || hit ? 200 : 404, answer.length);
+			x.getResponseBody().write(answer);
+			x.close();
+		});
+		server.start();
+		FakePlayer app = new FakePlayer();
+		c.runOnClient(mc -> Music.use(app, "http://127.0.0.1:" + server.getAddress().getPort()));
+		checkClient("the song shows up", () -> Music.view().song().title().startsWith("Mochi"));
+		checkClient("its lyrics load", () -> Music.view().lyrics().state() == Lyrics.State.READY);
+		checkClient("its cover loads", () -> Music.cover() != null);
+		checkClient("the time is right", () -> Math.abs(Music.view().at(System.currentTimeMillis()) - (System.currentTimeMillis() - app.started)) < 1000);
+		shot("music");
+		c.getInput().pressKey(GLFW.GLFW_KEY_DOWN);
+		checkClient("the key pauses", () -> !Music.view().beat().playing());
+		shot("music-paused");
+		c.getInput().pressKey(GLFW.GLFW_KEY_DOWN);
+		checkClient("the key plays again", () -> Music.view().beat().playing());
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		checkClient("the key skips", () -> Music.view().song().title().startsWith("A Song"));
+		checkClient("lyrics are found by searching", () -> Music.view().lyrics().state() == Lyrics.State.READY);
+		c.runOnClient(mc -> {
+			Config.get().music.lyricMotion = 1;
+			Config.get().music.lyricLines = 5;
+			Config.get().music.coverSize = 60;
+			app.started -= 24_000;
+		});
+		c.waitTicks(60);
+		shot("music-large");
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		checkClient("a song without lyrics", () -> Music.view().lyrics().state() == Lyrics.State.NONE);
+		shot("music-no-lyrics");
+		c.setScreen(() -> new MainScreen(null, "Spotify"));
+		c.waitTicks(10);
+		shot("music-page");
+		clickRow("Skip", 40);
+		c.getInput().pressKey(GLFW.GLFW_KEY_N);
+		c.waitTicks(4);
+		check(c.computeOnClient(mc -> Music.key(Player.Button.NEXT)).equals("key.keyboard.n"), "a key can be changed on the page");
+		shot("music-page-key");
+		c.setScreen(() -> null);
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		c.waitTicks(10);
+		check(app.song == 2, "the old key does nothing any more");
+		c.getInput().pressKey(GLFW.GLFW_KEY_N);
+		checkClient("the new key skips", () -> app.song == 0);
+		c.getInput().pressKey(GLFW.GLFW_KEY_LEFT);
+		checkClient("the key goes back", () -> app.song == 2);
+		c.runOnClient(mc -> {
+			Music.key(Player.Button.NEXT, "key.keyboard.right");
+			Config.get().music = new Config.Music();
+			Hud.setOn("music", false);
+		});
+		c.waitTicks(20);
+		server.stop(0);
+		if (Boolean.getBoolean("skymochi.test.online")) realLyrics();
+	}
+
+	/** Whether the lyrics server still answers the way it did. */
+	private void realLyrics() {
+		for (String[] song : new String[][]{{"Bohemian Rhapsody - Remastered 2011", "Queen", "A Night At The Opera (2011 Remaster)", "354320"},
+			{"Under Pressure - Remastered 2011", "Queen, David Bowie", "Hot Space (2011 Remaster)", "248440"}}) {
+			c.runOnClient(mc -> {
+				Hud.setOn("music", true);
+				Music.use(new Player() {
+					@Override
+					public Now now(boolean others) {
+						return new Now(song[0], song[1], song[2], true, 70_000, 1, Long.parseLong(song[3]));
+					}
+
+					@Override
+					public byte[] cover(boolean others) {
+						return null;
+					}
+
+					@Override
+					public boolean press(Button b, boolean others) {
+						return true;
+					}
+				}, "https://lrclib.net");
+			});
+			checkClient("a real song", () -> Music.view().song().title().equals(song[0]));
+			for (int i = 0; i < 20 && c.computeOnClient(mc -> Music.view().lyrics().state() == Lyrics.State.LOADING); i++) c.waitTicks(20);
+			Lyrics l = c.computeOnClient(mc -> Music.view().lyrics());
+			System.out.println("Real lyrics: " + song[0] + " " + l.state() + ", lines: " + l.lines().size());
+			check(l.state() == Lyrics.State.READY, "real lyrics for " + song[0]);
+		}
+		c.runOnClient(mc -> Hud.setOn("music", false));
 	}
 
 	private void loadoutSwap() {

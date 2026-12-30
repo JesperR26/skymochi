@@ -26,6 +26,7 @@ import dev.skymochi.mining.Bal;
 import dev.skymochi.mining.Mineshafts;
 import dev.skymochi.mining.MiningSpeed;
 import dev.skymochi.mining.Nucleus;
+import dev.skymochi.music.Music;
 import dev.skymochi.pets.PetWatch;
 import dev.skymochi.rng.RngMeters;
 import dev.skymochi.safari.Safari;
@@ -54,6 +55,7 @@ import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.entity.player.AvatarRenderer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -93,6 +95,8 @@ public class Skymochi implements ClientModInitializer {
 		openMenu = key("open_menu", category);
 		nextWaypoint = key("next_waypoint", category);
 		previousWaypoint = key("previous_waypoint", category);
+		Music.keys(key("music_previous", category, GLFW.GLFW_KEY_LEFT), key("music_play_pause", category, GLFW.GLFW_KEY_DOWN),
+			key("music_next", category, GLFW.GLFW_KEY_RIGHT));
 
 		ClientCommandRegistrationCallback.EVENT.register((dispatcher, access) -> {
 			dispatcher.register(command("skymochi"));
@@ -120,7 +124,11 @@ public class Skymochi implements ClientModInitializer {
 	}
 
 	private static KeyMapping key(String name, KeyMapping.Category category) {
-		return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skymochi." + name, InputConstants.Type.KEYSYM, -1, category));
+		return key(name, category, InputConstants.UNKNOWN.getValue());
+	}
+
+	private static KeyMapping key(String name, KeyMapping.Category category, int key) {
+		return KeyMappingHelper.registerKeyMapping(new KeyMapping("key.skymochi." + name, InputConstants.Type.KEYSYM, key, category));
 	}
 
 	private static LiteralArgumentBuilder<FabricClientCommandSource> command(String name) {
@@ -168,6 +176,7 @@ public class Skymochi implements ClientModInitializer {
 
 		Zoom.tick(mc);
 		Cosmetics.tick(mc);
+		Music.tick(mc);
 		Sky.tick(mc);
 		Menus.tick(mc);
 		SessionEngine.tick(mc);
