@@ -128,8 +128,6 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			if (part.equals("update")) return;
 			if (part.equals("loadouts")) {
 				loadoutSwap();
-				c.setScreen(() -> new MainScreen(null, "Loadouts"));
-				shot("tab-loadouts");
 				return;
 			}
 			if (part.equals("held")) {
