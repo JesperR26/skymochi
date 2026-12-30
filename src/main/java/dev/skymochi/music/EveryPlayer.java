@@ -14,6 +14,7 @@ final class EveryPlayer implements Player {
 	private final BooleanSupplier key;
 	/** Where the song on the screen comes from, so the keys and the cover go to the same place. */
 	private Player shown;
+	private App shownFor;
 	private long brokenUntil;
 
 	EveryPlayer(Player here, WebPlayer web, BooleanSupplier key) {
@@ -23,17 +24,19 @@ final class EveryPlayer implements Player {
 	}
 
 	@Override
-	public Now now(boolean others) throws Exception {
-		boolean key = this.key.getAsBoolean();
-		Now local = here(false, key);
+	public Now now(Source from) throws Exception {
+		boolean key = key(from);
+		Source only = new Source(from.app(), false);
+		shownFor = from.app();
+		Now local = here(only, key);
 		if (local != null && (local.playing() || !key)) {
 			web.rest();
 			return show(here, local);
 		}
-		Now remote = key ? web.now(others) : null;
+		Now remote = key ? web.now(from) : null;
 		if (remote != null && remote.playing()) return show(web, remote);
 		if (local != null) return show(here, local);
-		Now other = others ? here(true, key) : null;
+		Now other = from.others() ? here(from, key) : null;
 		if (other != null && (other.playing() || remote == null)) return show(here, other);
 		return remote != null ? show(web, remote) : null;
 	}
@@ -43,10 +46,15 @@ final class EveryPlayer implements Player {
 		return n;
 	}
 
-	private Now here(boolean others, boolean key) throws Exception {
+	/** The key is for Spotify only. */
+	private boolean key(Source from) {
+		return from.app() == App.SPOTIFY && key.getAsBoolean();
+	}
+
+	private Now here(Source from, boolean key) throws Exception {
 		if (here == null || key && System.currentTimeMillis() < brokenUntil) return null;
 		try {
-			return here.now(others);
+			return here.now(from);
 		} catch (Exception | LinkageError e) {
 			if (!key) throw e;
 			// The web still works then.
@@ -57,14 +65,14 @@ final class EveryPlayer implements Player {
 	}
 
 	@Override
-	public byte[] cover(boolean others) throws Exception {
-		return shown == null ? null : shown.cover(others);
+	public byte[] cover(Source from) throws Exception {
+		return shown == null ? null : shown.cover(from);
 	}
 
 	@Override
-	public boolean press(Button button, boolean others) throws Exception {
-		if (shown != null && shown != web) return shown.press(button, others);
-		if (key.getAsBoolean()) return web.press(button, others);
-		return here != null && here.press(button, others);
+	public boolean press(Button button, Source from) throws Exception {
+		if (shown == here && here != null && shownFor == from.app()) return here.press(button, from);
+		if (key(from)) return web.press(button, from);
+		return here != null && here.press(button, from);
 	}
 }

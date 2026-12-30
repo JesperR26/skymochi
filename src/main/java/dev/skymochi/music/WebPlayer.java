@@ -43,7 +43,7 @@ class WebPlayer implements Player {
 	}
 
 	@Override
-	public Now now(boolean others) {
+	public Now now(Source from) {
 		long time = System.currentTimeMillis();
 		if (!asking && time >= askAt) ask();
 		Report r = report;
@@ -145,15 +145,15 @@ class WebPlayer implements Player {
 	}
 
 	@Override
-	public byte[] cover(boolean others) {
+	public byte[] cover(Source from) {
 		Report r = report;
 		if (r == null || r.cover.isEmpty()) return null;
 		if (r.cover.equals(coverFrom)) return coverFile;
 		coverFrom = r.cover;
 		coverFile = null;
-		String from = r.cover;
-		Http.getBytes(from).whenComplete((file, e) -> {
-			if (!from.equals(coverFrom)) return;
+		String address = r.cover;
+		Http.getBytes(address).whenComplete((file, e) -> {
+			if (!address.equals(coverFrom)) return;
 			coverFile = file;
 			if (e != null) Skymochi.LOGGER.warn("Could not load the cover: {}", e.toString());
 		});
@@ -161,7 +161,7 @@ class WebPlayer implements Player {
 	}
 
 	@Override
-	public boolean press(Button button, boolean others) throws Exception {
+	public boolean press(Button button, Source from) throws Exception {
 		Report r = report;
 		boolean playing = r != null && r.now.playing();
 		HttpResponse<String> a = (switch (button) {

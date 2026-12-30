@@ -21,7 +21,7 @@ jobs:
           name: skymochi
           path: build/libs/
 
-  # Reads and steers a pretend Spotify through the real media controls of Windows.
+  # Reads and steers pretend music apps through the real media controls of Windows.
   windows:
     runs-on: windows-latest
     steps:
@@ -34,6 +34,7 @@ jobs:
       - run: dotnet publish src/test/windows/FakeSpotify -c Release -o build/fake
       - shell: pwsh
         run: |
+          $env:FAKE_SPOTIFY = "$PWD\build\fake\FakeSpotify.exe"
           $env:FAKE_SPOTIFY_COVER = "$PWD\src\main\resources\assets\skymochi\icon.png"
           Start-Process build/fake/FakeSpotify.exe -ArgumentList $env:FAKE_SPOTIFY_COVER, 300 -NoNewWindow
           Start-Sleep 4

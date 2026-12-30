@@ -76,7 +76,7 @@ public class MainScreen extends Screen {
 	public MainScreen(Screen parent, String tabName) {
 		this(parent);
 		for (int i = 0; i < tabs.size(); i++) {
-			if (tabs.get(i).name.equalsIgnoreCase(tabName)) tab = lastTab = i;
+			if (tabs.get(i).called(tabName)) tab = lastTab = i;
 		}
 	}
 
@@ -301,6 +301,13 @@ public class MainScreen extends Screen {
 		scroll = Theme.approach(scroll, scrollTarget, 16, dt);
 		int lift = Math.round((1 - openAnim) * 10);
 		int y0 = py + lift;
+
+		if (minecraft.level != null && query.isBlank() && tabs.get(tab).showsGame() && active instanceof Rows.Slider s && s.isDragging()) {
+			// Out of the way, at the top. Only going left and right counts while dragging.
+			s.place(s.x, 8, s.w);
+			s.draw(g, mouseX, mouseY, dt);
+			return;
+		}
 
 		g.fill(0, 0, width, height, Theme.withAlpha(0xFF08070C, (int) (l.backdrop * 2.55F * openAnim)));
 		if (l.menuBorder) Theme.panel(g, px - 1, y0 - 1, pw + 2, ph + 2, l.line);

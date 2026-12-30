@@ -22,15 +22,12 @@ final class LookTabs {
 
 	static final class Camera extends Tab {
 		Camera() {
-			super("Camera", "Your held item in third person, and Etherwarp zoom");
+			super("Camera", "Zoom in while you aim an Etherwarp, or with a key");
 		}
 
 		@Override
 		public void build(List<Rows.Row> rows, MainScreen screen) {
 			Config.Zoom c = Config.get().zoom;
-			Config all = Config.get();
-			rows.add(Parts.section("Third person"));
-			rows.add(new Rows.Toggle("Show the held item", "In the corner like in first person, with the same swings", () -> all.heldItemInThirdPerson, v -> all.heldItemInThirdPerson = v));
 			rows.add(Parts.section("Zoom"));
 			rows.add(new Rows.Toggle("Etherwarp zoom", "With an Aspect of the Void or End that has Etherwarp, or the Conduit", () -> c.etherwarp, v -> c.etherwarp = v));
 			rows.add(new Rows.Toggle("Only while sneaking", "Etherwarp needs sneaking, so normal teleports stay unzoomed", () -> c.requireSneak, v -> c.requireSneak = v));

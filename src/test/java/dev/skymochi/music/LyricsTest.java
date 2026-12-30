@@ -41,9 +41,31 @@ class LyricsTest {
 		assertEquals("Under Pressure", LyricsSource.plainTitle("Under Pressure - Remastered 2011"));
 		assertEquals("Stay", LyricsSource.plainTitle("Stay (feat. Someone Else)"));
 		assertEquals("Song 2", LyricsSource.plainTitle("Song 2"));
+		assertEquals("Song 2", LyricsSource.plainTitle("Song 2 - Someone Remix"));
+		assertEquals("Pearl Jam - Alive", LyricsSource.plainTitle("Pearl Jam - Alive"));
 		assertEquals("Anti-Hero", LyricsSource.plainTitle("Anti-Hero"));
 		assertEquals("Queen", LyricsSource.firstArtist("Queen, David Bowie"));
 		assertEquals("Charli xcx", LyricsSource.firstArtist("Charli xcx"));
+		assertEquals("Queen", LyricsSource.firstArtist("Queen Official"));
+		assertEquals("Queen", LyricsSource.firstArtist("Queen - Topic"));
+		assertEquals("Under Pressure", LyricsSource.plainTitle("Under Pressure (Official Video)"));
+		assertEquals("Under Pressure", LyricsSource.plainTitle("Under Pressure [Lyrics] | Official Audio"));
+		assertEquals("Video Killed the Radio Star", LyricsSource.plainTitle("Video Killed the Radio Star"));
+	}
+
+	private static Song video(String title) {
+		return LyricsSource.fromVideo(new Song(title, "Some Channel", "", 200_000));
+	}
+
+	@Test
+	void namesOfVideos() {
+		assertEquals(new Song("Bohemian Rhapsody", "Queen", "", 200_000), video("Queen \u2013 Bohemian Rhapsody (Official Video Remastered)"));
+		assertEquals(new Song("Alive", "Pearl Jam", "", 200_000), video("Pearl Jam - Alive [Official Music Video]"));
+		assertEquals(new Song("Blue - Night", "A-ha", "", 200_000), video("A-ha - Blue - Night | Lyrics"));
+		assertNull(video("Bohemian Rhapsody"));
+		assertNull(video("Under Pressure - Remastered 2011"));
+		assertNull(video("Under Pressure - Live at Wembley"));
+		assertNull(video("Anti-Hero (Official Video)"));
 	}
 
 	private static LyricsSource.Found found(String artist, double duration, String lrc) {

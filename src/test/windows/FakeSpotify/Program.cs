@@ -1,4 +1,5 @@
 // Pretends to be Spotify in the media controls of Windows, for WindowsPlayerTest. Skip and previous move through three songs.
+// Arguments: the cover, how many seconds to run, and for another app its id and an artist to tell it apart by.
 using System.Runtime.InteropServices;
 using Windows.Media;
 using Windows.Media.Playback;
@@ -7,7 +8,8 @@ using Windows.Storage.Streams;
 [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
 static extern void SetCurrentProcessExplicitAppUserModelID(string id);
 
-SetCurrentProcessExplicitAppUserModelID("Spotify.exe");
+SetCurrentProcessExplicitAppUserModelID(args.Length > 2 ? args[2] : "Spotify.exe");
+string artist = args.Length > 3 ? args[3] : "The Testers";
 byte[] cover = File.ReadAllBytes(args[0]);
 string[] titles = { "First Song", "Señorita ♪", "Third Song" };
 int song = 0;
@@ -25,7 +27,7 @@ void Show()
 	var d = controls.DisplayUpdater;
 	d.Type = MediaPlaybackType.Music;
 	d.MusicProperties.Title = titles[song];
-	d.MusicProperties.Artist = "The Testers";
+	d.MusicProperties.Artist = artist;
 	d.MusicProperties.AlbumTitle = "Test Album";
 	var stream = new InMemoryRandomAccessStream();
 	stream.WriteAsync(System.Runtime.InteropServices.WindowsRuntime.WindowsRuntimeBufferExtensions.AsBuffer(cover)).AsTask().Wait();

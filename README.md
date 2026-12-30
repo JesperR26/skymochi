@@ -56,14 +56,16 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 **Gear and Look**
 - **Loadouts and Armor HUD**: the original features.
-- **Camera**: your held item stays on the screen in third person, and Etherwarp zooms in while you aim.
+- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Swing slower or faster, ignore Haste, or switch off the swing (for shortbows only, if you like) and the switch animation. The menu makes room while you drag a slider, so you see the item change. Your item can also stay in the corner of the screen in F5.
+- **Camera**: Etherwarp zooms in while you aim.
 - **HUD & Alerts**: every panel in one place.
 - **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 
 **Music**
-- **Spotify**: the song that is on with its cover, the time and the lyrics line by line. Go back, pause and skip with keys you choose (the left, down and right arrow at first). It follows the Spotify app on the same Windows PC, so there is no login and you don't need Premium.
-- **Any look you like**: ten ready-made ones, from a blurred cover with a soft glow to a spinning record, a poster, a small island or big karaoke lines. Change every part of them (layout, sizes, colors, background, borders, glow, cover shape, progress bar, fonts, lyrics) and see it at once on the Spotify page. Keep as many of your own as you like.
-- **Your own Spotify key** (optional): with it the player also follows and steers what plays on your phone or another device, and it works on Mac and Linux. Spotify only gives keys to people with Premium. The Spotify page shows the four steps.
+- **Spotify or YouTube Music**: the song that is on with its cover, the time and the lyrics line by line. Go back, pause and skip with keys you choose (the left, down and right arrow at first). Choose the app at the top of the Music Player page. It follows what plays on the same Windows PC, so there is no login and you don't need Premium.
+- **YouTube Music** works in your browser and as an app. A browser doesn't say which tab plays, so a video in another tab can show up too. Install YouTube Music as an app from the menu of Chrome or Edge to prevent that.
+- **Any look you like**: ten ready-made ones, from a blurred cover with a soft glow to a spinning record, a poster, a small island or big karaoke lines. Change every part of them (layout, sizes, colors, background, borders, glow, cover shape, progress bar, fonts, lyrics) and see it at once on the page. Keep as many of your own as you like.
+- **Your own Spotify key** (optional): with it the player also follows and steers what plays on your phone or another device, and it works on Mac and Linux. Spotify only gives keys to people with Premium. The Music Player page shows the four steps.
 
 **Cosmetics**
 - **Capes**: 57 designs with cloth physics, many of them moving, the black portal among them. Or your own picture: click the plus or drop a file on the menu, then zoom and move it.
@@ -80,7 +82,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - Leaderboards are off until you switch them on, because Elite SkyBlock asks public projects for permission first.
 - Cosmetics are only shared once the [sharing server](cosmetics-server/README.md) runs. Until then you see your own.
 - Your own capes are stored in `config/skymochi/capes`. Other players only see one after the owner of the sharing server approves it.
-- Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Spotify page.
+- Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Music Player page.
 - With your own Spotify key you log in on Spotify's site in your browser, so the mod never sees your password. What Spotify gives back is stored on your PC in `config/skymochi/spotify.json`. Don't share that file. The key falls under Spotify's developer terms.
 - Prices come from the internet. You can switch that off on the Session page.
 - To know about updates, the mod asks GitHub for the newest release when the game starts and then once an hour. You can switch that off on the HUD & Alerts page.

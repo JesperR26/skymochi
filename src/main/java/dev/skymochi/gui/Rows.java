@@ -410,6 +410,10 @@ public final class Rows {
 			this.fmt = fmt;
 		}
 
+		boolean isDragging() {
+			return dragging;
+		}
+
 		@Override
 		protected Object setting() {
 			return get.getAsInt();
