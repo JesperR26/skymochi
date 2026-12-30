@@ -2,6 +2,10 @@
 
 Each version starts with a line like `## 2.5.0`. The points under it are shown on the GitHub release and in the "Update available" note in the game, so keep them short.
 
+## 2.7.1
+
+- Swapping works with loadouts you gave your own name
+
 ## 2.7.0
 
 - YouTube Music next to Spotify, with the same cover, lyrics, keys and looks. Choose one at the top of the Music Player page

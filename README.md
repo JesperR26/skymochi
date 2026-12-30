@@ -55,7 +55,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - **Leaderboards**: networth, collections, skills and more, with your own spot and a search for players.
 
 **Gear and Look**
-- **Loadouts and Armor HUD**: the original features.
+- **Loadouts and Armor HUD**: the original features. Choose the two loadouts by their place in the menu; they can have any name.
 - **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Swing slower or faster, ignore Haste, or switch off the swing (for shortbows only, if you like) and the switch animation. The menu makes room while you drag a slider, so you see the item change. Your item can also stay in the corner of the screen in F5.
 - **Camera**: Etherwarp zooms in while you aim.
 - **HUD & Alerts**: every panel in one place.

@@ -11,10 +11,10 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
-import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemLore;
 
@@ -22,6 +22,9 @@ import net.minecraft.world.item.component.ItemLore;
 public final class SwapHandler {
 	private static final Pattern TITLE = Pattern.compile("\\((\\d+)/(\\d+)\\) Loadouts");
 	private static final Pattern LOADOUT_NAME = Pattern.compile("^Loadout (\\d+)\\b");
+	private static final Pattern LOCKED_NAME = Pattern.compile("^Loadout \\d+ Locked$");
+	/** Where the loadouts are in the menu, in order. Every page has the next twelve. */
+	private static final int[] PLACES = {14, 15, 16, 23, 24, 25, 32, 33, 34, 41, 42, 43};
 	private static State state = State.IDLE;
 	private static long stateSince;
 	private static long readyAt;
@@ -253,29 +256,50 @@ public final class SwapHandler {
 		return Math.max(0, menu.slots.size() - 36);
 	}
 
+	/** Goes by place, because players can give a loadout any name. */
 	private static Map<Integer, LoadoutSlot> findLoadouts(MenuView view) {
 		Map<Integer, LoadoutSlot> result = new HashMap<>();
 		int count = containerSlotCount(view.menu);
 
+		for (int p = 0; p < PLACES.length && PLACES[p] < count; p++) {
+			ItemStack stack = view.menu.slots.get(PLACES[p]).getItem();
+			if (!stack.isEmpty() && !isFiller(stack)) {
+				int number = (view.page - 1) * PLACES.length + p + 1;
+				result.put(number, loadout(number, PLACES[p], stack));
+			}
+		}
+
+		return result.isEmpty() ? findLoadoutsByName(view) : result;
+	}
+
+	/** In case Hypixel moves the loadouts to other places: the ones that still have their first name can be found. */
+	private static Map<Integer, LoadoutSlot> findLoadoutsByName(MenuView view) {
+		Map<Integer, LoadoutSlot> result = new HashMap<>();
+		int count = containerSlotCount(view.menu);
+
 		for (int i = 0; i < count; i++) {
-			Slot slot = view.menu.slots.get(i);
-			ItemStack stack = slot.getItem();
-			if (!stack.isEmpty()) {
-				String name = clean(stack.getHoverName().getString());
-				Matcher m = LOADOUT_NAME.matcher(name);
-				if (m.find()) {
-					int number = Integer.parseInt(m.group(1));
-					String lore = loreText(stack);
-					boolean locked = name.contains("Locked");
-					boolean unused = lore.contains("You must customize this loadout");
-					boolean canEquip = lore.contains("Left-click to equip") || lore.contains("Click to equip");
-					boolean equipped = !locked && !unused && !canEquip;
-					result.putIfAbsent(number, new LoadoutSlot(number, i, equipped, locked, unused));
-				}
+			ItemStack stack = view.menu.slots.get(i).getItem();
+			Matcher m = LOADOUT_NAME.matcher(clean(stack.getHoverName().getString()));
+			if (!stack.isEmpty() && m.find()) {
+				int number = Integer.parseInt(m.group(1));
+				result.putIfAbsent(number, loadout(number, i, stack));
 			}
 		}
 
 		return result;
+	}
+
+	private static LoadoutSlot loadout(int number, int slotIndex, ItemStack stack) {
+		String lore = loreText(stack);
+		boolean canEquip = lore.contains("Left-click to equip") || lore.contains("Click to equip");
+		boolean locked = !canEquip && LOCKED_NAME.matcher(clean(stack.getHoverName().getString())).find();
+		boolean unused = lore.contains("You must customize this loadout");
+		boolean equipped = !locked && !unused && !canEquip;
+		return new LoadoutSlot(number, slotIndex, equipped, locked, unused);
+	}
+
+	private static boolean isFiller(ItemStack stack) {
+		return BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().endsWith("glass_pane");
 	}
 
 	private static int findNamedSlot(MenuView view, String name) {
