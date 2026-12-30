@@ -35,6 +35,11 @@ public abstract class Tab {
 	public void dragSide(double dx) {
 	}
 
+	/** Whether the menu steps aside while a slider is dragged, for settings you see in the world. */
+	public boolean showsGame() {
+		return false;
+	}
+
 	/** Takes a file that was dropped on the menu. Returns false when it is of no use. */
 	public boolean dropped(Path file) {
 		return Backgrounds.use(file);

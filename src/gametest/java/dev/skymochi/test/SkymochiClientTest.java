@@ -66,8 +66,11 @@ import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.multiplayer.chat.GuiMessage;
 import net.minecraft.client.player.RemotePlayer;
+import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
@@ -109,6 +112,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			String part = System.getProperty("skymochi.test", "all");
 			updateWhilePlaying(github);
 			if (part.equals("update")) return;
+			if (part.equals("held")) {
+				thirdPerson();
+				heldItem();
+				return;
+			}
 			if (part.equals("music") || part.equals("all")) music();
 			if (part.equals("music")) return;
 			if (!part.equals("menus")) {
@@ -124,6 +132,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				pets();
 				zoom();
 				thirdPerson();
+				heldItem();
 				cosmetics();
 			}
 			if (!part.equals("features")) {
@@ -1032,6 +1041,138 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		c.waitTicks(20);
 		shot("camera-empty-hand");
 		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+	}
+
+	private void heldItem() {
+		hold(FakeSkyblock.skyblock(Items.DIAMOND_SWORD, "§dHeroic Aspect of the End", "ASPECT_OF_THE_END", t -> {
+		}));
+		c.waitTicks(20);
+		c.runOnClient(mc -> {
+			Config.HeldPose p = Config.get().held.hand;
+			p.size = 60;
+			p.x = -20;
+			p.y = 15;
+			p.yaw = 40;
+			p.roll = 30;
+		});
+		everyCamera("held-changed");
+		c.runOnClient(mc -> {
+			Config.Held held = Config.get().held;
+			held.sameInHand = false;
+			held.body.size = 250;
+			held.body.pitch = 60;
+			held.body.y = 10;
+		});
+		everyCamera("held-body");
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.DIAMOND_SWORD)));
+		settle();
+		c.runOnClient(mc -> Config.get().held.sameInHand = true);
+		c.waitTicks(20);
+		everyCamera("held-both");
+		world.getServer().runOnServer(x -> x.getPlayerList().getPlayers().getFirst().setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY));
+		settle();
+
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+		check(swingTicks() == 6, "a normal swing");
+		c.runOnClient(mc -> Config.get().held.swingSpeed = 50);
+		check(swingTicks() == 12, "a slow swing");
+		c.runOnClient(mc -> Config.get().held.swingSpeed = 100);
+		command("effect give @a minecraft:haste 60 2 true");
+		settle();
+		check(swingTicks() == 3, "Haste makes it faster");
+		c.runOnClient(mc -> Config.get().held.ignoreHaste = true);
+		check(swingTicks() == 6, "Haste can be ignored");
+		command("effect clear @a");
+		settle();
+		check(swings(), "it swings");
+		c.runOnClient(mc -> Config.get().held.noBowSwing = true);
+		check(swings(), "a sword still swings");
+		hold(FakeSkyblock.item(Items.BOW, "§dHasty Terminator", "§7Damage: §c+310", "§6Shortbow: Instantly shoots!"));
+		check(!swings(), "a shortbow does not");
+		c.runOnClient(mc -> {
+			Config.get().held.noBowSwing = false;
+			Config.get().held.noSwing = true;
+		});
+		check(!swings(), "nothing swings");
+
+		c.waitTicks(20);
+		c.runOnClient(mc -> mc.player.getInventory().setSelectedSlot(4));
+		c.waitTicks(3);
+		check(c.computeOnClient(mc -> (float) peek(ItemInHandRenderer.class, "mainHandHeight", mc.gameRenderer.itemInHandRenderer)) < 1, "switching is animated");
+		c.runOnClient(mc -> {
+			Config.get().held.noSwitch = true;
+			mc.player.getInventory().setSelectedSlot(0);
+		});
+		c.waitTicks(1);
+		check(c.computeOnClient(mc -> (float) peek(ItemInHandRenderer.class, "mainHandHeight", mc.gameRenderer.itemInHandRenderer)) == 1, "or not");
+
+		c.runOnClient(mc -> Config.get().held = new Config.Held());
+		c.setScreen(() -> new MainScreen(null, "Held Item"));
+		c.waitTicks(10);
+		shot("held-page");
+		slide("Size", 90, "held-sliding");
+		check(c.computeOnClient(mc -> Config.get().held.hand.size) < 100, "the slider changes the size");
+		slide("Roll", 80, "held-sliding-roll");
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_BACK));
+		slide("Tilt (pitch)", 80, "held-sliding-f5");
+		clickRow("Same size and rotation in your hand", 20);
+		check(!c.computeOnClient(mc -> Config.get().held.sameInHand), "the hand can have its own");
+		shot("held-page-f5");
+		clickRow("Put everything on this page back", 30);
+		c.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		c.waitTicks(4);
+		check(c.computeOnClient(mc -> Config.get().held.hand.size == 100 && Config.get().held.hand.roll == 0 && Config.get().held.sameInHand), "everything goes back");
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+	}
+
+	private void everyCamera(String name) {
+		for (CameraType type : CameraType.values()) {
+			c.runOnClient(mc -> mc.options.setCameraType(type));
+			c.waitTicks(5);
+			shot(name + "-" + type.name().toLowerCase(Locale.ROOT).replace('_', '-'));
+		}
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+	}
+
+	/** Takes a picture with the mouse still down on a slider. */
+	private void slide(String label, int fromRight, String picture) {
+		clickRow(label, 240);
+		double[] at = c.computeOnClient(mc -> {
+			for (Rows.Row row : (List<Rows.Row>) peek(MainScreen.class, "rows", mc.gui.screen())) {
+				if (!label.equals(peek(Rows.Row.class, "label", row))) continue;
+				int scale = mc.getWindow().getGuiScale();
+				return new double[]{((int) peek(Rows.Row.class, "x", row) + (int) peek(Rows.Row.class, "w", row) - fromRight) * (double) scale,
+					((int) peek(Rows.Row.class, "y", row) + row.height() / 2.0 - 2) * scale};
+			}
+			return null;
+		});
+		c.getInput().setCursorPos(at[0], at[1]);
+		c.waitTicks(2);
+		c.getInput().holdMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		shot(picture);
+		c.getInput().releaseMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+		c.waitTicks(4);
+	}
+
+	private int swingTicks() {
+		return c.computeOnClient(mc -> {
+			try {
+				java.lang.reflect.Method m = LivingEntity.class.getDeclaredMethod("getCurrentSwingDuration");
+				m.setAccessible(true);
+				return (int) m.invoke(mc.player);
+			} catch (ReflectiveOperationException e) {
+				throw new IllegalStateException(e);
+			}
+		});
+	}
+
+	private boolean swings() {
+		c.runOnClient(mc -> mc.player.swing(InteractionHand.MAIN_HAND));
+		c.waitTicks(3);
+		boolean moved = c.computeOnClient(mc -> mc.player.getAttackAnim(1) > 0);
+		c.waitTicks(20);
+		return moved;
 	}
 
 	private static Outfit outfit(java.util.function.Consumer<Outfit> change) {

@@ -302,6 +302,13 @@ public class MainScreen extends Screen {
 		int lift = Math.round((1 - openAnim) * 10);
 		int y0 = py + lift;
 
+		if (minecraft.level != null && query.isBlank() && tabs.get(tab).showsGame() && active instanceof Rows.Slider s && s.isDragging()) {
+			// Out of the way, at the top. Only going left and right counts while dragging.
+			s.place(s.x, 8, s.w);
+			s.draw(g, mouseX, mouseY, dt);
+			return;
+		}
+
 		g.fill(0, 0, width, height, Theme.withAlpha(0xFF08070C, (int) (l.backdrop * 2.55F * openAnim)));
 		if (l.menuBorder) Theme.panel(g, px - 1, y0 - 1, pw + 2, ph + 2, l.line);
 		drawBackground(g, l, y0);

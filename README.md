@@ -56,7 +56,8 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 **Gear and Look**
 - **Loadouts and Armor HUD**: the original features.
-- **Camera**: your held item stays on the screen in third person, and Etherwarp zooms in while you aim.
+- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Swing slower or faster, ignore Haste, or switch off the swing (for shortbows only, if you like) and the switch animation. The menu makes room while you drag a slider, so you see the item change. Your item can also stay in the corner of the screen in F5.
+- **Camera**: Etherwarp zooms in while you aim.
 - **HUD & Alerts**: every panel in one place.
 - **Appearance**: themes, every color, fonts, sizes, shapes, seven background pictures or one of your own.
 

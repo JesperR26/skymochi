@@ -79,6 +79,7 @@ public class Config {
 	public Safari safari = new Safari();
 	public Fishing fishing = new Fishing();
 	public Zoom zoom = new Zoom();
+	public Held held = new Held();
 	public Crimson crimson = new Crimson();
 	public Boards boards = new Boards();
 	public Cosmetics cosmetics = new Cosmetics();
@@ -223,6 +224,45 @@ public class Config {
 		public boolean slowMouse = true;
 		public boolean requireSneak = true;
 		public String key = "key.keyboard.unknown";
+	}
+
+	/** What you hold. Everything starts as the game has it. */
+	public static class Held {
+		/** In first person, and in the corner of the screen in F5. */
+		public HeldPose hand = new HeldPose();
+		/** In the hand of your character. */
+		public HeldPose body = new HeldPose();
+		/** The character's hand takes the size and rotation of first person. */
+		public boolean sameInHand = true;
+		/** In percent of the normal speed. */
+		public int swingSpeed = 100;
+		public boolean ignoreHaste = false;
+		public boolean noSwing = false;
+		public boolean noBowSwing = false;
+		public boolean noSwitch = false;
+	}
+
+	public static class HeldPose {
+		public static final int BIGGEST = 300;
+		public static final int FAR = 150;
+		public int size = 100;
+		/** In hundredths of a block: to the right, up, and towards you. */
+		public int x = 0;
+		public int y = 0;
+		public int z = 0;
+		public int yaw = 0;
+		public int pitch = 0;
+		public int roll = 0;
+
+		void clamp() {
+			size = Math.clamp(size, 10, BIGGEST);
+			x = Math.clamp(x, -FAR, FAR);
+			y = Math.clamp(y, -FAR, FAR);
+			z = Math.clamp(z, -FAR, FAR);
+			yaw = Math.clamp(yaw, -180, 180);
+			pitch = Math.clamp(pitch, -180, 180);
+			roll = Math.clamp(roll, -180, 180);
+		}
 	}
 
 	public static class Crimson {
@@ -509,6 +549,12 @@ public class Config {
 		if (safari == null) safari = new Safari();
 		if (fishing == null) fishing = new Fishing();
 		if (zoom == null) zoom = new Zoom();
+		if (held == null) held = new Held();
+		if (held.hand == null) held.hand = new HeldPose();
+		if (held.body == null) held.body = new HeldPose();
+		held.hand.clamp();
+		held.body.clamp();
+		held.swingSpeed = Math.clamp(held.swingSpeed, 25, 300);
 		if (crimson == null) crimson = new Crimson();
 		if (boards == null) boards = new Boards();
 		if (cosmetics == null) cosmetics = new Cosmetics();
