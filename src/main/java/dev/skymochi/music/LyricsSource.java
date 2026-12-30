@@ -18,10 +18,15 @@ final class LyricsSource {
 	private static final int MAX_OFF_SECONDS = 4;
 	/** They ask to leave some time between two requests. */
 	private static final Executor SOON = CompletableFuture.delayedExecutor(400, TimeUnit.MILLISECONDS);
-	/** "- Remastered 2011", "- Radio Edit" and what else Spotify adds after a dash, and "(feat. Someone)". */
-	private static final Pattern EXTRA = Pattern.compile("\\s+-\\s+.*?(remaster|version|edit|mono|stereo|mix|live|bonus|from ).*$|\\s*[(\\[](feat\\.?|ft\\.?|with|remaster).*?[)\\]]",
+	/** "- Remastered 2011", "- Radio Edit" and what else music apps add after a dash, and "(feat. Someone)". */
+	private static final Pattern EXTRA = Pattern.compile("\\s+-\\s+[^(\\[]*?\\b(remaster|version|edit|mono|stereo|remix|mix|live|bonus|from ).*$|\\s*[(\\[](feat\\.?|ft\\.?|with|remaster).*?[)\\]]",
 		Pattern.CASE_INSENSITIVE);
 	private static final Pattern NEXT_ARTIST = Pattern.compile("\\s*(,|;|&| feat\\.? | ft\\.? | x )\\s*", Pattern.CASE_INSENSITIVE);
+	/** "(Official Music Video)", "[Lyrics]" and the like, behind the title of a video. */
+	private static final Pattern VIDEO = Pattern.compile("\\s*[(\\[|](?=[^()\\[\\]|]*\\b(official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k)\\b)[^()\\[\\]|]*[)\\]]?", Pattern.CASE_INSENSITIVE);
+	private static final Pattern DASH = Pattern.compile("\\s+[-\u2013\u2014]\\s+");
+	/** What YouTube puts behind the name of an artist to name a channel. */
+	private static final Pattern CHANNEL = Pattern.compile("(\\s+-\\s+Topic|\\s*VEVO|\\s+Official)$");
 	static volatile String server = "https://lrclib.net";
 
 	private LyricsSource() {
@@ -46,12 +51,24 @@ final class LyricsSource {
 		return get(exact, Found.class).thenCompose(hit -> {
 			if (hit != null && (hit.timed() || hit.instrumental)) return CompletableFuture.completedFuture(read(hit));
 			// Often there is an entry with a slightly other title, album or list of artists.
-			String wider = "/api/search?track_name=" + encode(plainTitle(song.title())) + "&artist_name=" + encode(firstArtist(song.artist()));
-			return CompletableFuture.supplyAsync(() -> get(wider, Found[].class), SOON).thenCompose(f -> f).thenApply(all -> {
-				Found best = pick(all == null ? List.of() : List.of(all), song);
-				return read(best != null ? best : hit);
-			});
+			return search(song).thenCompose(best -> {
+				Song named = best != null ? null : fromVideo(song);
+				return named == null ? CompletableFuture.completedFuture(best) : search(named);
+			}).thenApply(best -> read(best != null ? best : hit));
 		});
+	}
+
+	private static CompletableFuture<Found> search(Song song) {
+		String path = "/api/search?track_name=" + encode(plainTitle(song.title())) + "&artist_name=" + encode(firstArtist(song.artist()));
+		return CompletableFuture.supplyAsync(() -> get(path, Found[].class), SOON).thenCompose(f -> f).thenApply(all -> pick(all == null ? List.of() : List.of(all), song));
+	}
+
+	/** The song in a video that is called "Artist - Title (Official Video)", or null when it has another kind of name. */
+	static Song fromVideo(Song video) {
+		String[] parts = DASH.split(VIDEO.matcher(video.title()).replaceAll("").strip(), 2);
+		// In "Title - Live" the title already goes first.
+		if (parts.length < 2 || parts[0].isBlank() || parts[1].isBlank() || EXTRA.matcher(" - " + parts[1]).lookingAt()) return null;
+		return new Song(parts[1].strip(), parts[0].strip(), "", video.lengthMs());
 	}
 
 	private static Lyrics read(Found f) {
@@ -78,12 +95,12 @@ final class LyricsSource {
 	}
 
 	static String plainTitle(String title) {
-		String s = EXTRA.matcher(title).replaceAll("").strip();
+		String s = EXTRA.matcher(VIDEO.matcher(title).replaceAll("")).replaceAll("").strip();
 		return s.isEmpty() ? title : s;
 	}
 
 	static String firstArtist(String artist) {
-		String s = NEXT_ARTIST.split(artist.strip())[0].strip();
+		String s = CHANNEL.matcher(NEXT_ARTIST.split(artist.strip())[0].strip()).replaceAll("").strip();
 		return s.isEmpty() ? artist : s;
 	}
 

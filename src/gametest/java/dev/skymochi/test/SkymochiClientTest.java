@@ -31,6 +31,7 @@ import dev.skymochi.mining.Mineshafts;
 import dev.skymochi.mining.MiningBlock;
 import dev.skymochi.mining.MiningSpeed;
 import dev.skymochi.mining.Nucleus;
+import dev.skymochi.music.App;
 import dev.skymochi.music.Lyrics;
 import dev.skymochi.music.Music;
 import dev.skymochi.music.Player;
@@ -359,7 +360,9 @@ public class SkymochiClientTest implements FabricClientGameTest {
 
 	/** A music app with two songs and an odd one out, which no lyrics are known for. */
 	private static final class FakePlayer implements Player {
-		private static final String[] TITLES = {"Mochi in the Morning", "A Song With a Title That Is Much Too Long for the Panel", "Humming"};
+		private String[] titles = {"Mochi in the Morning", "A Song With a Title That Is Much Too Long for the Panel", "Humming"};
+		/** Another one, which only answers for YouTube Music. */
+		private FakePlayer youtube;
 		volatile int song;
 		volatile boolean playing = true;
 		volatile long started = System.currentTimeMillis() - 9_000;
@@ -368,13 +371,15 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		volatile long ahead;
 
 		@Override
-		public Now now(boolean others) {
-			return playing ? new Now(TITLES[song], "The Testers", "Album " + song, true, ahead, started, 200_000)
-				: new Now(TITLES[song], "The Testers", "Album " + song, false, ahead + stoppedAt, started, 200_000);
+		public Now now(Source from) {
+			if (youtube != null && from.app() == App.YOUTUBE) return youtube.now(from);
+			return playing ? new Now(titles[song], "The Testers", "Album " + song, true, ahead, started, 200_000)
+				: new Now(titles[song], "The Testers", "Album " + song, false, ahead + stoppedAt, started, 200_000);
 		}
 
 		@Override
-		public byte[] cover(boolean others) throws IOException {
+		public byte[] cover(Source from) throws IOException {
+			if (youtube != null && from.app() == App.YOUTUBE) return youtube.cover(from);
 			java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(300, 300, java.awt.image.BufferedImage.TYPE_INT_RGB);
 			java.awt.Graphics2D g = img.createGraphics();
 			int[][] colors = {{0xFF9A3C, 0x7A1FA2, 0xFFE27A}, {0x1B2A6B, 0x0BD3A7, 0xFF5C8A}, {0x2B2B2B, 0xB8B8B8, 0xF2F2F2}};
@@ -395,7 +400,8 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		}
 
 		@Override
-		public boolean press(Button b, boolean others) {
+		public boolean press(Button b, Source from) {
+			if (youtube != null && from.app() == App.YOUTUBE) return youtube.press(b, from);
 			long now = System.currentTimeMillis();
 			if (b == Button.PLAY_PAUSE) {
 				if (playing) stoppedAt = now - started;
@@ -487,9 +493,50 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			Hud.setOn("music", false);
 		});
 		c.waitTicks(20);
+		youtube(app);
 		ownKey(server);
 		server.stop(0);
 		if (Boolean.getBoolean("skymochi.test.online")) realLyrics();
+	}
+
+	/** Goes over to YouTube Music on the page and back again, with another song in each. */
+	private void youtube(FakePlayer app) {
+		app.youtube = new FakePlayer();
+		app.youtube.titles = new String[]{"Song on YouTube", "Next on YouTube", "Last on YouTube"};
+		app.youtube.song = 1;
+		int spotifySong = app.song;
+		c.runOnClient(mc -> {
+			Hud.setOn("music", true);
+			mc.options.guiScale().set(1);
+			mc.resizeGui();
+		});
+		c.setScreen(() -> new MainScreen(null, "youtube music"));
+		c.waitTicks(10);
+		check(c.computeOnClient(mc -> Music.view().song().title()).equals(app.titles[spotifySong]), "Spotify is the normal choice");
+		shot("page-spotify");
+		clickRow("YouTube Music", 20);
+		checkClient("the page goes over to YouTube Music", () -> Music.app() == App.YOUTUBE && Music.view().song().title().equals("Next on YouTube"));
+		c.waitTicks(30);
+		shot("page-youtube");
+		scrollTo("ABOUT YOUTUBE MUSIC");
+		shot("page-youtube-help");
+		c.setScreen(() -> null);
+		c.getInput().pressKey(GLFW.GLFW_KEY_RIGHT);
+		checkClient("the key skips on YouTube Music", () -> Music.view().song().title().equals("Last on YouTube"));
+		check(app.song == spotifySong, "and leaves Spotify alone");
+		c.runOnClient(mc -> {
+			mc.options.guiScale().set(2);
+			mc.resizeGui();
+		});
+		c.waitTicks(10);
+		shot("youtube");
+		c.setScreen(() -> new MainScreen(null, "Spotify"));
+		c.waitTicks(10);
+		shot("page-youtube-large");
+		clickRow("Spotify", 20);
+		checkClient("and back to Spotify", () -> Music.view().song().title().equals(app.titles[spotifySong]));
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> Hud.setOn("music", false));
 	}
 
 	/** Every ready-made look on the screen, and the page where all of it is changed. */
@@ -623,7 +670,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		});
 		server.createContext("/cover.png", x -> {
 			FakePlayer art = new FakePlayer();
-			byte[] file = art.cover(false);
+			byte[] file = art.cover(new Player.Source(App.SPOTIFY, false));
 			x.sendResponseHeaders(200, file.length);
 			x.getResponseBody().write(file);
 			x.close();
@@ -724,22 +771,24 @@ public class SkymochiClientTest implements FabricClientGameTest {
 	/** Whether the lyrics server still answers the way it did. */
 	private void realLyrics() {
 		for (String[] song : new String[][]{{"Bohemian Rhapsody - Remastered 2011", "Queen", "A Night At The Opera (2011 Remaster)", "354320"},
-			{"Under Pressure - Remastered 2011", "Queen, David Bowie", "Hot Space (2011 Remaster)", "248440"}}) {
+			{"Under Pressure - Remastered 2011", "Queen, David Bowie", "Hot Space (2011 Remaster)", "248440"},
+			// The way YouTube Music names a song and a video.
+			{"Bohemian Rhapsody", "Queen", "", "355000"}, {"Rick Astley - Never Gonna Give You Up (Official Video) (4K Remaster)", "RickAstleyVEVO", "", "213000"}}) {
 			c.runOnClient(mc -> {
 				Hud.setOn("music", true);
 				Music.use(new Player() {
 					@Override
-					public Now now(boolean others) {
+					public Now now(Source from) {
 						return new Now(song[0], song[1], song[2], true, 70_000, 1, Long.parseLong(song[3]));
 					}
 
 					@Override
-					public byte[] cover(boolean others) {
+					public byte[] cover(Source from) {
 						return null;
 					}
 
 					@Override
-					public boolean press(Button b, boolean others) {
+					public boolean press(Button b, Source from) {
 						return true;
 					}
 				}, "https://lrclib.net");

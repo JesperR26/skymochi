@@ -9,6 +9,7 @@ import dev.skymochi.Skymochi;
 import dev.skymochi.cosmetics.Outfit;
 import dev.skymochi.cosmetics.OwnCapes;
 import dev.skymochi.drops.SlayerData;
+import dev.skymochi.music.App;
 import java.io.IOException;
 import java.io.Reader;
 import java.io.Writer;
@@ -332,11 +333,13 @@ public class Config {
 		public static final int SHOW_ALWAYS = 0;
 		public static final int SHOW_PLAYING = 1;
 		public static final int SHOW_NEW_SONG = 2;
+		/** The number of an {@link App}. */
+		public int app = 0;
 		public int show = SHOW_ALWAYS;
 		public boolean lyrics = true;
 		/** How much sooner the words come, in milliseconds. */
 		public int lyricShift = 0;
-		/** Follow other apps when Spotify is not there. */
+		/** Follow other apps when the chosen one is not there. */
 		public boolean otherApps = false;
 		public PlayerLook look = new PlayerLook();
 		/** Looks the player kept to go back to. */
@@ -573,6 +576,7 @@ public class Config {
 		if (alerts.skippedUpdate == null) alerts.skippedUpdate = "";
 		if (prices == null) prices = new Prices();
 		if (music == null) music = new Music();
+		music.app = Math.clamp(music.app, 0, App.values().length - 1);
 		music.show = Math.clamp(music.show, 0, 2);
 		music.lyricShift = Math.clamp(music.lyricShift, -3000, 3000);
 		if (music.look == null) music.look = new PlayerLook();

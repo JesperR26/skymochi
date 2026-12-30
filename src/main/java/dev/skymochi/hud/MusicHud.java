@@ -26,12 +26,12 @@ public final class MusicHud extends HudWidget {
 	}
 
 	static MusicHud player() {
-		return new MusicHud(PLAYER, "Spotify", true, 0.01F, 0.5F, false);
+		return new MusicHud(PLAYER, "Music Player", true, 0.01F, 0.5F, false);
 	}
 
 	/** Off until it is wanted. Until then the words are in the player. */
 	static MusicHud lyrics() {
-		return new MusicHud(LYRICS, "Spotify Lyrics", false, 0.5F, 0.8F, true);
+		return new MusicHud(LYRICS, "Lyrics", false, 0.5F, 0.8F, true);
 	}
 
 	private static Config.Music cfg() {

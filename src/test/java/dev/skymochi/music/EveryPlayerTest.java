@@ -9,6 +9,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class EveryPlayerTest {
+	private static final Player.Source SPOTIFY = new Player.Source(App.SPOTIFY, false);
+	private static final Player.Source YOUTUBE = new Player.Source(App.YOUTUBE, false);
+
 	private static Player.Now song(String title, boolean playing) {
 		return new Player.Now(title, "", "", playing, 0, 1, 1000);
 	}
@@ -20,18 +23,19 @@ class EveryPlayerTest {
 		int pressed;
 
 		@Override
-		public Now now(boolean others) {
+		public Now now(Source from) {
 			if (broken) throw new IllegalStateException("broken");
-			return spotify != null || !others ? spotify : browser;
+			if (from.app() == App.YOUTUBE) return browser;
+			return spotify != null || !from.others() ? spotify : browser;
 		}
 
 		@Override
-		public byte[] cover(boolean others) {
+		public byte[] cover(Source from) {
 			return new byte[]{1};
 		}
 
 		@Override
-		public boolean press(Button button, boolean others) {
+		public boolean press(Button button, Source from) {
 			pressed++;
 			return true;
 		}
@@ -43,18 +47,18 @@ class EveryPlayerTest {
 		int pressed;
 
 		@Override
-		public Now now(boolean others) {
+		public Now now(Source from) {
 			asked++;
 			return song;
 		}
 
 		@Override
-		public byte[] cover(boolean others) {
+		public byte[] cover(Source from) {
 			return new byte[]{2};
 		}
 
 		@Override
-		public boolean press(Button button, boolean others) {
+		public boolean press(Button button, Source from) {
 			pressed++;
 			return true;
 		}
@@ -66,7 +70,7 @@ class EveryPlayerTest {
 	private final EveryPlayer all = new EveryPlayer(here, web, () -> key);
 
 	private String title(boolean others) throws Exception {
-		Player.Now n = all.now(others);
+		Player.Now n = all.now(new Player.Source(App.SPOTIFY, others));
 		return n == null ? null : n.title();
 	}
 
@@ -76,7 +80,7 @@ class EveryPlayerTest {
 		web.song = song("phone", true);
 		assertEquals("pc", title(false));
 		assertEquals(0, web.asked);
-		assertTrue(all.press(Player.Button.NEXT, false));
+		assertTrue(all.press(Player.Button.NEXT, SPOTIFY));
 		assertEquals(1, here.pressed);
 	}
 
@@ -85,12 +89,12 @@ class EveryPlayerTest {
 		here.spotify = song("pc", false);
 		web.song = song("phone", true);
 		assertEquals("phone", title(false));
-		assertEquals(2, all.cover(false)[0]);
-		all.press(Player.Button.PLAY_PAUSE, false);
+		assertEquals(2, all.cover(SPOTIFY)[0]);
+		all.press(Player.Button.PLAY_PAUSE, SPOTIFY);
 		assertEquals(1, web.pressed);
 		web.song = song("phone", false);
 		assertEquals("pc", title(false));
-		assertEquals(1, all.cover(false)[0]);
+		assertEquals(1, all.cover(SPOTIFY)[0]);
 	}
 
 	@Test
@@ -119,7 +123,26 @@ class EveryPlayerTest {
 		web.song = song("phone", true);
 		assertEquals("phone", title(false));
 		key = false;
-		assertThrows(IllegalStateException.class, () -> all.now(false));
-		assertFalse(new EveryPlayer(null, web, () -> false).press(Player.Button.NEXT, false));
+		assertThrows(IllegalStateException.class, () -> all.now(SPOTIFY));
+		assertFalse(new EveryPlayer(null, web, () -> false).press(Player.Button.NEXT, SPOTIFY));
+	}
+
+	@Test
+	void theKeyIsOnlyForSpotify() throws Exception {
+		web.song = song("phone", true);
+		assertEquals("phone", title(false));
+		here.browser = song("video", true);
+		// Before the first look at the other app.
+		all.press(Player.Button.NEXT, YOUTUBE);
+		assertEquals(1, here.pressed);
+		assertEquals(0, web.pressed);
+		int asked = web.asked;
+		assertEquals("video", all.now(YOUTUBE).title());
+		assertEquals(1, all.cover(YOUTUBE)[0]);
+		here.browser = null;
+		assertNull(all.now(YOUTUBE));
+		assertEquals(asked, web.asked);
+		all.press(Player.Button.NEXT, SPOTIFY);
+		assertEquals(1, web.pressed);
 	}
 }

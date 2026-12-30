@@ -1,5 +1,6 @@
 package dev.skymochi.music;
 
+import dev.skymochi.Skymochi;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -12,8 +13,8 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Talks to Spotify through the media controls of Windows, the ones that also fill the volume popup. That works without
- * an account, a login or Premium. All of it has to happen on one thread.
+ * Talks to music apps through the media controls of Windows, the ones that also fill the volume popup. That works without
+ * an account, a login or Premium, and browsers take part in it too. All of it has to happen on one thread.
  *
  * <p>These are WinRT objects: every method is a slot in a table of functions, numbered in the order of
  * Windows.Media.Control in the Windows SDK. Slots 0 to 5 are the same for all of them.
@@ -111,13 +112,10 @@ final class WindowsPlayer implements Player {
 	}
 
 	@Override
-	public Now now(boolean others) throws Exception {
-		try (Arena a = Arena.ofConfined(); Com session = session(a, others)) {
+	public Now now(Source from) throws Exception {
+		try (Arena a = Arena.ofConfined(); Com session = session(a, from)) {
 			if (session == null) return null;
-			boolean playing;
-			try (Com playback = new Com(pointer(a, session.at, SESSION_PLAYBACK))) {
-				playing = number(a, playback.at, PLAYBACK_STATUS) == STATUS_PLAYING;
-			}
+			boolean playing = playing(a, session);
 			long start;
 			long end;
 			long position;
@@ -129,9 +127,7 @@ final class WindowsPlayer implements Player {
 				updated = ticks(a, timeline.at, TIMELINE_UPDATED) - EPOCH_MS;
 			}
 			try (Com properties = new Com(await(a, pointer(a, session.at, SESSION_PROPERTIES)))) {
-				String artist = text(a, properties.at, PROPERTIES_ARTIST);
-				if (artist.isBlank()) artist = text(a, properties.at, PROPERTIES_ALBUM_ARTIST);
-				return new Now(text(a, properties.at, PROPERTIES_TITLE), artist, text(a, properties.at, PROPERTIES_ALBUM), playing,
+				return new Now(text(a, properties.at, PROPERTIES_TITLE), artist(a, properties), text(a, properties.at, PROPERTIES_ALBUM), playing,
 					Math.max(0, position - start), updated > 0 ? updated : System.currentTimeMillis(), Math.max(0, end - start));
 			}
 		} catch (Throwable t) {
@@ -140,8 +136,8 @@ final class WindowsPlayer implements Player {
 	}
 
 	@Override
-	public byte[] cover(boolean others) throws Exception {
-		try (Arena a = Arena.ofConfined(); Com session = session(a, others)) {
+	public byte[] cover(Source from) throws Exception {
+		try (Arena a = Arena.ofConfined(); Com session = session(a, from)) {
 			if (session == null) return null;
 			try (Com properties = new Com(await(a, pointer(a, session.at, SESSION_PROPERTIES)));
 				Com reference = new Com(pointer(a, properties.at, PROPERTIES_COVER))) {
@@ -160,8 +156,8 @@ final class WindowsPlayer implements Player {
 	}
 
 	@Override
-	public boolean press(Button button, boolean others) throws Exception {
-		try (Arena a = Arena.ofConfined(); Com session = session(a, others)) {
+	public boolean press(Button button, Source from) throws Exception {
+		try (Arena a = Arena.ofConfined(); Com session = session(a, from)) {
 			if (session == null) return false;
 			int slot = switch (button) {
 				case PREVIOUS -> SESSION_PREVIOUS;
@@ -175,27 +171,62 @@ final class WindowsPlayer implements Player {
 		}
 	}
 
-	/** Spotify, or with {@code others} the app Windows itself would steer. */
-	private Com session(Arena a, boolean others) throws Throwable {
+	/** The app that was chosen, or with {@code others} the one Windows itself would steer. */
+	private Com session(Arena a, Source from) throws Throwable {
+		Com best = null;
+		int bestScore = 0;
 		try (Com list = new Com(pointer(a, manager, MANAGER_SESSIONS))) {
 			int size = number(a, list.at, LIST_SIZE);
 			for (int i = 0; i < size; i++) {
 				MemorySegment out = a.allocate(PTR);
 				ok((int) listGet.invokeExact(slot(list.at, LIST_GET), list.at, i, out));
 				Com session = new Com(out.get(PTR, 0));
-				boolean spotify = false;
+				int score = 0;
 				try {
-					// "Spotify.exe", or "SpotifyAB.SpotifyMusic_..." when it comes from the Microsoft Store.
-					spotify = text(a, session.at, SESSION_APP).toLowerCase(Locale.ROOT).contains("spotify");
+					score = score(a, session, from.app());
+				} catch (IllegalStateException e) {
+					// An app that just closed stays in the list for a moment. That is no problem of the others.
+					Skymochi.LOGGER.debug("Skipping a music app: {}", e.toString());
 				} finally {
-					if (!spotify) session.close();
+					if (score <= bestScore) session.close();
 				}
-				if (spotify) return session;
+				if (score <= bestScore) continue;
+				if (best != null) best.close();
+				best = session;
+				bestScore = score;
 			}
+		} catch (Throwable t) {
+			if (best != null) best.close();
+			throw t;
 		}
-		if (!others) return null;
+		if (best != null || !from.others()) return best;
 		MemorySegment current = pointer(a, manager, MANAGER_CURRENT);
 		return isNull(current) ? null : new Com(current);
+	}
+
+	/** The app itself goes before a browser, and of two alike the one that plays. 0 is not the app at all. */
+	private int score(Arena a, Com session, App app) throws Throwable {
+		int is = app.is(text(a, session.at, SESSION_APP));
+		if (is == App.OTHER || is == App.MAYBE && !song(a, session)) return 0;
+		return is * 2 + (playing(a, session) ? 1 : 0);
+	}
+
+	/** Sites that are not about music only have a title. */
+	private boolean song(Arena a, Com session) throws Throwable {
+		try (Com properties = new Com(await(a, pointer(a, session.at, SESSION_PROPERTIES)))) {
+			return App.artist(artist(a, properties));
+		}
+	}
+
+	private String artist(Arena a, Com properties) throws Throwable {
+		String artist = text(a, properties.at, PROPERTIES_ARTIST);
+		return artist.isBlank() ? text(a, properties.at, PROPERTIES_ALBUM_ARTIST) : artist;
+	}
+
+	private boolean playing(Arena a, Com session) throws Throwable {
+		try (Com playback = new Com(pointer(a, session.at, SESSION_PLAYBACK))) {
+			return number(a, playback.at, PLAYBACK_STATUS) == STATUS_PLAYING;
+		}
 	}
 
 	private byte[] readAll(Arena a, MemorySegment in) throws Throwable {

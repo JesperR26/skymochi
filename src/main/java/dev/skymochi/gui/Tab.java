@@ -14,6 +14,11 @@ public abstract class Tab {
 		this.subtitle = subtitle;
 	}
 
+	/** Whether this is the page that someone asks for by name. */
+	public boolean called(String s) {
+		return name.equalsIgnoreCase(s);
+	}
+
 	public abstract void build(List<Rows.Row> rows, MainScreen screen);
 
 	/** Height of a strip above the settings that does not scroll, or 0 for none. */

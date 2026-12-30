@@ -10,10 +10,12 @@ import dev.skymochi.gui.Theme;
 import dev.skymochi.hud.Hud;
 import dev.skymochi.hud.MusicHud;
 import dev.skymochi.hud.PlayerPainter;
+import dev.skymochi.music.App;
 import dev.skymochi.music.Music;
 import dev.skymochi.music.Player.Button;
 import dev.skymochi.music.SpotifyKey;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.IntConsumer;
 import java.util.function.IntFunction;
@@ -40,7 +42,13 @@ final class MusicTab extends Tab {
 	private MainScreen screen;
 
 	MusicTab() {
-		super("Spotify", "Song, cover and lyrics, in any look you like");
+		super("Music Player", "Spotify or YouTube Music, in any look");
+	}
+
+	/** It was called Spotify once, and both apps are what people look for. */
+	@Override
+	public boolean called(String s) {
+		return super.called(s) || s.equalsIgnoreCase("Music") || Arrays.stream(App.values()).anyMatch(a -> a.title.equalsIgnoreCase(s));
 	}
 
 	private static Config.Music c() {
@@ -82,6 +90,61 @@ final class MusicTab extends Tab {
 		draw.run();
 		g.pose().popMatrix();
 		g.disableScissor();
+	}
+
+	// The app
+
+	/** One of the music apps, to click on. */
+	private static final class AppRow extends Rows.Row {
+		private static final int ICON = 18;
+		private final App app;
+		private final Runnable picked;
+
+		AppRow(App app, String where, Runnable picked) {
+			super(app.title, () -> where);
+			this.app = app;
+			this.picked = picked;
+			half();
+		}
+
+		@Override
+		public int height() {
+			return 34;
+		}
+
+		@Override
+		public void draw(GuiGraphicsExtractor g, int mx, int my, float dt) {
+			boolean on = Music.app() == app;
+			if (on) Theme.panel(g, x - 1, y - 1, w + 2, height() - 1, Parts.l().accent);
+			card(g, mx, my, dt);
+			int left = x + 8;
+			int top = y + (height() - 3 - ICON) / 2;
+			Theme.panel(g, left, top, ICON, ICON, app == App.SPOTIFY ? 0xFF1DB954 : 0xFFE8303C);
+			if (app == App.SPOTIFY) {
+				for (int i = 0; i < 3; i++) g.fill(left + 4 + i, top + 5 + i * 3, left + ICON - 4 - i, top + 6 + i * 3, 0xFFFFFFFF);
+			} else {
+				for (int i = 0; i < 5; i++) g.fill(left + 7 + i, top + 4 + i, left + 8 + i, top + ICON - 4 - i, 0xFFFFFFFF);
+			}
+			int room = w - ICON - 22;
+			Theme.text(g, Theme.cut(label, room), left + ICON + 7, y + 6, on ? Parts.l().accent : Parts.l().text);
+			Theme.text(g, Theme.cut(desc.get(), room), left + ICON + 7, y + 17, Parts.l().subtext);
+		}
+
+		@Override
+		public boolean click(double mx, double my, int button) {
+			if (!isOver(mx, my)) return false;
+			c().app = app.ordinal();
+			picked.run();
+			return true;
+		}
+	}
+
+	private void youtube(List<Rows.Row> rows) {
+		rows.add(Parts.section("About YouTube Music"));
+		rows.add(new Rows.Note("It follows music.youtube.com in your browser. A browser doesn't say which tab plays, so a video in another tab can show up too. "
+			+ "Install YouTube Music as an app from the menu of Chrome or Edge and it only follows that one while it is open."));
+		rows.add(new Rows.Button("YouTube Music", null, "Open", () -> Util.getPlatform().openUri("https://music.youtube.com")));
+		rows.add(new Rows.Note("Music on your phone only works with Spotify. Google has no key that lets a mod see or steer it."));
 	}
 
 	// Ready-made looks
@@ -265,7 +328,7 @@ final class MusicTab extends Tab {
 		}
 		rows.add(slide("Lines", 1, 9, 1, () -> l.lyricLines, v -> l.lyricLines = v, v -> "" + v));
 		rows.add(slide("Letter size", 50, 300, 5, () -> l.lyricSize, v -> l.lyricSize = v, PERCENT));
-				rows.add(slide("Other lines", 0, 100, 5, () -> l.lyricOthers, v -> l.lyricOthers = v, PERCENT));
+		rows.add(slide("Other lines", 0, 100, 5, () -> l.lyricOthers, v -> l.lyricOthers = v, PERCENT));
 		rows.add(new Rows.Dropdown("Alignment", null, () -> SIDES, () -> l.lyricAlign, v -> l.lyricAlign = v));
 		rows.add(new Rows.Dropdown("Next line", "How it comes in", () -> List.of("Scroll", "Fade", "At once"), () -> l.lyricMotion, v -> l.lyricMotion = v));
 		rows.add(new Rows.Slider("Grow the line that is sung", null, 100, 160, 5, () -> l.lyricZoom, v -> l.lyricZoom = v, v -> v == 100 ? "Off" : v + "%"));
@@ -321,7 +384,8 @@ final class MusicTab extends Tab {
 	private static List<InfoLine> status() {
 		if (!Music.problem().isEmpty()) return List.of(InfoLine.of(Music.problem(), Parts.l().warn));
 		Music.View v = Music.view();
-		if (v == null) return List.of(Parts.quiet("Open Spotify on this PC and play something. No login needed."));
+		if (v == null) return List.of(Parts.quiet(Music.app() == App.SPOTIFY ? "Open Spotify on this PC and play something. No login needed."
+			: "Play something on YouTube Music, in your browser or its app. No login needed."));
 		return List.of(InfoLine.of(v.song().title(), Parts.l().text, v.song().artist(), Parts.l().subtext));
 	}
 
@@ -334,8 +398,11 @@ final class MusicTab extends Tab {
 		else base = c.kept.stream().filter(k -> k.style.equals(c.look.style)).findFirst().orElseGet(() -> PlayerLook.of(c.look.style));
 		PlayerLook l = c.look;
 
+		String app = Music.app().title;
 		rows.add(new Rows.Info(MusicTab::status));
-		rows.add(Parts.panel(MusicHud.PLAYER, "Show the player", "Whenever Spotify plays on this PC"));
+		rows.add(new AppRow(App.SPOTIFY, "Its app on this PC", screen::refresh));
+		rows.add(new AppRow(App.YOUTUBE, "Your browser or its app", screen::refresh));
+		rows.add(Parts.panel(MusicHud.PLAYER, "Show the player", "Whenever " + app + " plays on this PC"));
 		rows.add(Parts.layout(screen));
 		rows.add(Parts.size(MusicHud.PLAYER));
 		looks(rows);
@@ -349,7 +416,8 @@ final class MusicTab extends Tab {
 		keys(rows);
 		rows.add(Parts.section("When it shows"));
 		rows.add(new Rows.Dropdown("Show it", null, () -> List.of("Always", "While music plays", "When a new song starts"), () -> c.show, v -> c.show = v));
-		rows.add(new Rows.Toggle("Other music apps too", "When Spotify is closed, follow what else plays, such as a browser", () -> c.otherApps, v -> c.otherApps = v));
-		ownKey(rows);
+		rows.add(new Rows.Toggle("Other music apps too", "When " + app + " is closed, follow what else plays", () -> c.otherApps, v -> c.otherApps = v));
+		if (Music.app() == App.SPOTIFY) ownKey(rows);
+		else youtube(rows);
 	}
 }

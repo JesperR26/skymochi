@@ -19,7 +19,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Util;
 
-/** Follows what Spotify plays, with its cover and lyrics, and passes the keys on to it. */
+/** Follows what Spotify or YouTube Music plays, with its cover and lyrics, and passes the keys on to it. */
 public final class Music {
 	private static final long POLL_MS = 400;
 	private static final long RETRY_MS = 15_000;
@@ -52,7 +52,7 @@ public final class Music {
 	// Written by the game thread, read by the worker.
 	private static volatile boolean wanted;
 	private static volatile boolean wantLyrics;
-	private static volatile boolean others;
+	private static volatile Player.Source from = new Player.Source(App.SPOTIFY, false);
 
 	// Written by the worker, read by the game thread.
 	private static volatile View view;
@@ -105,11 +105,16 @@ public final class Music {
 	}
 
 	public static boolean supported() {
-		return pretending || windows() || SpotifyKey.on();
+		return pretending || windows() || app() == App.SPOTIFY && SpotifyKey.on();
 	}
 
 	static boolean windows() {
 		return Util.getPlatform() == Util.OS.WINDOWS;
+	}
+
+	/** The app that was chosen. */
+	public static App app() {
+		return App.values()[Config.get().music.app];
 	}
 
 	/** What is on now, or null when there is nothing. */
@@ -124,7 +129,7 @@ public final class Music {
 
 	/** Why nothing works, or an empty text. */
 	public static String problem() {
-		return supported() ? problem : "Only works on Windows, or with your own Spotify key";
+		return supported() ? problem : app() == App.SPOTIFY ? "Only works on Windows, or with your own Spotify key" : app().title + " only works on Windows";
 	}
 
 	/** Keeps following the music for a moment, also when the panel is switched off. */
@@ -138,9 +143,13 @@ public final class Music {
 		}
 		Config.Music c = Config.get().music;
 		wantLyrics = c.lyrics;
-		others = c.otherApps;
+		source();
 		wanted = supported() && (mc.player != null && (Hud.isOn("music") || Hud.isOn("lyrics")) || System.currentTimeMillis() - askedAt < 2000);
 		if (wanted) worker();
+	}
+
+	private static Player.Source source() {
+		return from = new Player.Source(app(), Config.get().music.otherApps);
 	}
 
 	public static void press(Player.Button b) {
@@ -148,10 +157,11 @@ public final class Music {
 			Chat.say(problem());
 			return;
 		}
+		Player.Source to = source();
 		worker().execute(() -> {
-			String wrong = SpotifyKey.on() ? "Spotify isn't playing anywhere" : others ? "There is no music app open" : "Spotify isn't open";
+			String wrong = to.others() ? "There is no music app open" : to.app() == App.SPOTIFY && SpotifyKey.on() ? "Spotify isn't playing anywhere" : to.app().title + " isn't open";
 			try {
-				if (player().press(b, others)) return;
+				if (player().press(b, to)) return;
 			} catch (Exception | LinkageError e) {
 				log(e);
 				wrong = "The music app does not listen";
@@ -210,7 +220,7 @@ public final class Music {
 		long time = System.currentTimeMillis();
 		if (!wanted || time < brokenUntil) return;
 		try {
-			follow(player().now(others), time);
+			follow(player().now(from), time);
 			fails = 0;
 			problem = "";
 		} catch (Exception | LinkageError e) {
@@ -282,7 +292,7 @@ public final class Music {
 	}
 
 	private static void findCover(boolean last) throws Exception {
-		byte[] file = player().cover(others);
+		byte[] file = player().cover(from);
 		int hash = Arrays.hashCode(file);
 		if (file == null && !last || hash == coverHash) return;
 		coverHash = hash;

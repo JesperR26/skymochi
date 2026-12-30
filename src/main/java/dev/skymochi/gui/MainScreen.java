@@ -76,7 +76,7 @@ public class MainScreen extends Screen {
 	public MainScreen(Screen parent, String tabName) {
 		this(parent);
 		for (int i = 0; i < tabs.size(); i++) {
-			if (tabs.get(i).name.equalsIgnoreCase(tabName)) tab = lastTab = i;
+			if (tabs.get(i).called(tabName)) tab = lastTab = i;
 		}
 	}
 

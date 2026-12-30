@@ -1,9 +1,18 @@
 package dev.skymochi.music;
 
-/** A music app that can be read and steered. Everything here may wait for the app, so it never runs on the game thread. */
+/** Music apps that can be read and steered. Everything here may wait for the app, so it never runs on the game thread. */
 public interface Player {
 	enum Button {
 		PREVIOUS, PLAY_PAUSE, NEXT
+	}
+
+	/**
+	 * What to follow.
+	 *
+	 * @param app goes first
+	 * @param others allows any other app when that one is not there
+	 */
+	record Source(App app, boolean others) {
 	}
 
 	/**
@@ -15,12 +24,12 @@ public interface Player {
 	record Now(String title, String artist, String album, boolean playing, long positionMs, long measuredAt, long lengthMs) {
 	}
 
-	/** What is on now, or null without a music app. Spotify goes first, {@code others} allows any other app when it is not there. */
-	Now now(boolean others) throws Exception;
+	/** What is on now, or null without a music app. */
+	Now now(Source from) throws Exception;
 
 	/** The cover of the current song as a picture file, or null when there is none (yet). */
-	byte[] cover(boolean others) throws Exception;
+	byte[] cover(Source from) throws Exception;
 
 	/** Returns false when there was no app to press it on. */
-	boolean press(Button button, boolean others) throws Exception;
+	boolean press(Button button, Source from) throws Exception;
 }
