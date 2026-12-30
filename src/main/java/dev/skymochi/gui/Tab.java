@@ -16,6 +16,14 @@ public abstract class Tab {
 
 	public abstract void build(List<Rows.Row> rows, MainScreen screen);
 
+	/** Height of a strip above the settings that does not scroll, or 0 for none. */
+	public int head() {
+		return 0;
+	}
+
+	public void drawHead(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+	}
+
 	/** Width of a column on the right that does not scroll, or 0 for none. */
 	public int side() {
 		return 0;

@@ -237,8 +237,18 @@ public class MainScreen extends Screen {
 		return contentX() + contentW() + 8;
 	}
 
+	/** Height of what a page keeps in view above its settings. In a small window it leaves room for them. */
+	private int stripH() {
+		return query.isBlank() ? Math.min(tabs.get(tab).head(), ph / 3) : 0;
+	}
+
+	/** Where the settings start, under the title and that strip. */
+	private int headH() {
+		return stripH() == 0 ? HEAD : HEAD + stripH() + 6;
+	}
+
 	private int contentH() {
-		return ph - HEAD - 8;
+		return ph - headH() - 8;
 	}
 
 	private int tabsY() {
@@ -316,7 +326,8 @@ public class MainScreen extends Screen {
 		Theme.panel(g, dx, dy, dw, 16, overDone ? l.accent : l.control);
 		Theme.centered(g, done, dx + dw / 2, dy + 4, overDone ? Theme.on(l.accent) : l.text);
 
-		int top = y0 + HEAD;
+		if (stripH() > 0) t.drawHead(g, cx, y0 + HEAD, cw, stripH());
+		int top = y0 + headH();
 		int bottom = top + contentH();
 		g.enableScissor(cx - 2, top, cx + cw + 2, bottom);
 		place(cx, top - Math.round(scroll), cw - 6);
@@ -527,7 +538,7 @@ public class MainScreen extends Screen {
 			}
 			return true;
 		}
-		int top = py + HEAD;
+		int top = py + headH();
 		turning = side() > 0 && mx >= sideX() && my >= top && my < top + contentH();
 		if (my >= top && my < top + contentH()) {
 			for (Rows.Row r : new ArrayList<>(rows)) {

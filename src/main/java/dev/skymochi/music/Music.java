@@ -1,13 +1,12 @@
 package dev.skymochi.music;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.blaze3d.platform.NativeImage;
 import dev.skymochi.Skymochi;
 import dev.skymochi.config.Config;
 import dev.skymochi.core.Chat;
 import dev.skymochi.gui.Pictures;
-import dev.skymochi.gui.Pictures.Picture;
 import dev.skymochi.hud.Hud;
+import java.io.IOException;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -15,9 +14,9 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.Util;
 
 /** Follows what Spotify plays, with its cover and lyrics, and passes the keys on to it. */
@@ -28,7 +27,6 @@ public final class Music {
 	private static final long LENGTH_WAIT_MS = 2500;
 	private static final long LYRICS_RETRY_MS = 30_000;
 	private static final int KEEP_LYRICS = 40;
-	private static final int COVER_SIZE = 160;
 	private static final long MAX_COVER_PIXELS = 16_000_000;
 	/** When to look at the cover after the song changed. Apps often set it a moment later than the title. */
 	private static final long[] COVER_AT = {0, 700, 2000, 5000};
@@ -53,16 +51,13 @@ public final class Music {
 
 	// Written by the game thread, read by the worker.
 	private static volatile boolean wanted;
-	private static volatile boolean wantCover;
 	private static volatile boolean wantLyrics;
 	private static volatile boolean others;
 
 	// Written by the worker, read by the game thread.
 	private static volatile View view;
 	private static volatile String problem = "";
-	/** Only used on the game thread. */
-	private static Identifier cover;
-	private static int covers;
+	private static volatile Art art;
 
 	// Only used by the worker.
 	private static Player player;
@@ -110,7 +105,11 @@ public final class Music {
 	}
 
 	public static boolean supported() {
-		return pretending || Util.getPlatform() == Util.OS.WINDOWS;
+		return pretending || windows() || SpotifyKey.on();
+	}
+
+	static boolean windows() {
+		return Util.getPlatform() == Util.OS.WINDOWS;
 	}
 
 	/** What is on now, or null when there is nothing. */
@@ -118,13 +117,14 @@ public final class Music {
 		return view;
 	}
 
-	public static Identifier cover() {
-		return cover;
+	/** The cover, or null when the song has none. */
+	public static Art art() {
+		return art;
 	}
 
 	/** Why nothing works, or an empty text. */
 	public static String problem() {
-		return supported() ? problem : "Only works on Windows";
+		return supported() ? problem : "Only works on Windows, or with your own Spotify key";
 	}
 
 	/** Keeps following the music for a moment, also when the panel is switched off. */
@@ -137,10 +137,9 @@ public final class Music {
 			while (e.getValue().consumeClick()) press(e.getKey());
 		}
 		Config.Music c = Config.get().music;
-		wantCover = c.cover;
 		wantLyrics = c.lyrics;
 		others = c.otherApps;
-		wanted = supported() && (mc.player != null && Hud.isOn("music") || System.currentTimeMillis() - askedAt < 2000);
+		wanted = supported() && (mc.player != null && (Hud.isOn("music") || Hud.isOn("lyrics")) || System.currentTimeMillis() - askedAt < 2000);
 		if (wanted) worker();
 	}
 
@@ -150,7 +149,7 @@ public final class Music {
 			return;
 		}
 		worker().execute(() -> {
-			String wrong = others ? "There is no music app open" : "Spotify isn't open";
+			String wrong = SpotifyKey.on() ? "Spotify isn't playing anywhere" : others ? "There is no music app open" : "Spotify isn't open";
 			try {
 				if (player().press(b, others)) return;
 			} catch (Exception | LinkageError e) {
@@ -174,6 +173,13 @@ public final class Music {
 		});
 	}
 
+	/** For the tests: another Spotify on the web, and another browser to log in with. */
+	public static void useWeb(String server, Consumer<String> browser) {
+		SpotifyKey.accounts = SpotifyKey.api = server;
+		SpotifyKey.browser = browser;
+		worker().execute(() -> player = new EveryPlayer(null, new WebPlayer(), SpotifyKey::on));
+	}
+
 	// The worker's side
 
 	private static synchronized ScheduledExecutorService worker() {
@@ -190,7 +196,7 @@ public final class Music {
 	}
 
 	private static Player player() throws Exception {
-		if (player == null) player = new WindowsPlayer();
+		if (player == null) player = new EveryPlayer(windows() ? new WindowsPlayer() : null, new WebPlayer(), SpotifyKey::on);
 		return player;
 	}
 
@@ -246,7 +252,7 @@ public final class Music {
 		if (wantLyrics && !lyricsAsked && (fresh || time - seenAt > LENGTH_WAIT_MS)) findLyrics(song);
 		long quietSince = n.playing() ? 0 : skipped || old.quietSince == 0 ? time : old.quietSince;
 		view = new View(song, beat, seenAt, quietSince, lyrics, lyricsAt);
-		if (wantCover && coverStep < COVER_AT.length && time - seenAt >= COVER_AT[coverStep]) {
+		if (coverStep < COVER_AT.length && time - seenAt >= COVER_AT[coverStep]) {
 			coverStep++;
 			findCover(coverStep == COVER_AT.length);
 		}
@@ -280,27 +286,14 @@ public final class Music {
 		int hash = Arrays.hashCode(file);
 		if (file == null && !last || hash == coverHash) return;
 		coverHash = hash;
-		NativeImage image = null;
+		Art found = null;
 		if (file != null) {
 			try {
-				Picture p = Covers.trim(Pictures.read(file, MAX_COVER_PIXELS));
-				int side = Math.min(p.w(), p.h());
-				image = Pictures.cut(p, (p.w() - side) / 2.0, (p.h() - side) / 2.0, side, side, COVER_SIZE, COVER_SIZE, 0xFF000000).toNative();
-			} catch (java.io.IOException | RuntimeException e) {
+				found = Art.of(Covers.trim(Pictures.read(file, MAX_COVER_PIXELS)));
+			} catch (IOException | RuntimeException e) {
 				Skymochi.LOGGER.warn("Could not read the cover: {}", e.toString());
 			}
 		}
-		NativeImage ready = image;
-		Minecraft mc = Minecraft.getInstance();
-		mc.execute(() -> {
-			Identifier old = cover;
-			cover = null;
-			if (ready != null) {
-				Identifier id = Identifier.fromNamespaceAndPath(Skymochi.MOD_ID, "music/cover/" + ++covers);
-				mc.getTextureManager().register(id, new Pictures.Smooth("SkyMochi cover", ready));
-				cover = id;
-			}
-			if (old != null) mc.getTextureManager().release(old);
-		});
+		art = found;
 	}
 }

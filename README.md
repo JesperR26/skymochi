@@ -6,7 +6,7 @@ A client mod for Hypixel SkyBlock on **Minecraft 26.2** (Fabric, Java 25). It st
 
 1. Install Fabric Loader 0.20.1 or newer and Fabric API for 26.2. Mod Menu is optional.
 2. Remove `loadout-swapper-1.1.0.jar` from your `mods` folder. SkyMochi replaces it, and the game refuses to start with both.
-3. Put `skymochi-2.3.0.jar` in your `mods` folder.
+3. Put `skymochi-2.4.0.jar` in your `mods` folder.
 
 Your Loadout Swapper settings are copied over the first time you start the game.
 
@@ -60,6 +60,8 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 **Music**
 - **Spotify**: the song that is on with its cover, the time and the lyrics line by line. Go back, pause and skip with keys you choose (the left, down and right arrow at first). It follows the Spotify app on the same Windows PC, so there is no login and you don't need Premium.
+- **Any look you like**: ten ready-made ones, from a blurred cover with a soft glow to a spinning record, a poster, a small island or big karaoke lines. Change every part of them (layout, sizes, colors, background, borders, glow, cover shape, progress bar, fonts, lyrics) and see it at once on the Spotify page. Keep as many of your own as you like.
+- **Your own Spotify key** (optional): with it the player also follows and steers what plays on your phone or another device, and it works on Mac and Linux. Spotify only gives keys to people with Premium. The Spotify page shows the four steps.
 
 **Cosmetics**
 - **Capes**: 57 designs with cloth physics, many of them moving, the black portal among them. Or your own picture: click the plus or drop a file on the menu, then zoom and move it.
@@ -77,6 +79,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 - Cosmetics are only shared once the [sharing server](cosmetics-server/README.md) runs. Until then you see your own.
 - Your own capes are stored in `config/skymochi/capes`. Other players only see one after the owner of the sharing server approves it.
 - Lyrics come from [LRCLIB](https://lrclib.net). It gets the title, artist, album and length of the song, and nothing about you. You can switch lyrics off on the Spotify page.
+- With your own Spotify key you log in on Spotify's site in your browser, so the mod never sees your password. What Spotify gives back is stored on your PC in `config/skymochi/spotify.json`. Don't share that file. The key falls under Spotify's developer terms.
 - Prices come from the internet. You can switch that off on the Session page.
 
 ## Build it yourself

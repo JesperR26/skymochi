@@ -2,7 +2,9 @@ package dev.skymochi.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import dev.skymochi.Skymochi;
 import dev.skymochi.cosmetics.Outfit;
 import dev.skymochi.cosmetics.OwnCapes;
@@ -283,19 +285,18 @@ public class Config {
 	}
 
 	public static class Music {
-		public boolean cover = true;
-		public int coverSize = 40;
-		public int width = 200;
-		public boolean time = true;
+		public static final int SHOW_ALWAYS = 0;
+		public static final int SHOW_PLAYING = 1;
+		public static final int SHOW_NEW_SONG = 2;
+		public int show = SHOW_ALWAYS;
 		public boolean lyrics = true;
-		public int lyricLines = 3;
-		/** 0 scroll, 1 fade, 2 at once. */
-		public int lyricMotion = 0;
 		/** How much sooner the words come, in milliseconds. */
 		public int lyricShift = 0;
-		public boolean hideWhenPaused = false;
 		/** Follow other apps when Spotify is not there. */
 		public boolean otherApps = false;
+		public PlayerLook look = new PlayerLook();
+		/** Looks the player kept to go back to. */
+		public List<PlayerLook> kept = new ArrayList<>();
 	}
 
 	public static Config get() {
@@ -353,7 +354,7 @@ public class Config {
 			if (look != null && "Skymochi".equals(look.prefix)) look.prefix = "SkyMochi";
 			if (pets != null && "Combat".equals(pets.skill)) pets.skill = "";
 		}
-		version = 22;
+		version = 23;
 	}
 
 	/** Names had one of six styles with two colors before version 22. */
@@ -374,10 +375,30 @@ public class Config {
 		own.remove("nameStyle");
 	}
 
+	/** The music player had just a few looks before version 23. What was changed about those stays, the rest is new. */
+	public static void upgradeMusic(JsonObject config) {
+		if (config == null || !(config.get("music") instanceof JsonObject music) || music.has("look")) return;
+		JsonObject look = new JsonObject();
+		keep(music, "cover", look, "cover", new JsonPrimitive(true));
+		keep(music, "coverSize", look, "coverSize", new JsonPrimitive(40));
+		keep(music, "width", look, "width", new JsonPrimitive(200));
+		keep(music, "time", look, "bar", new JsonPrimitive(true));
+		keep(music, "lyricLines", look, "lyricLines", new JsonPrimitive(3));
+		keep(music, "lyricMotion", look, "lyricMotion", new JsonPrimitive(0));
+		music.add("look", look);
+		if (music.remove("hideWhenPaused") instanceof JsonPrimitive p && p.getAsBoolean()) music.addProperty("show", Music.SHOW_PLAYING);
+	}
+
+	private static void keep(JsonObject from, String name, JsonObject to, String newName, JsonPrimitive normal) {
+		JsonElement e = from.remove(name);
+		if (e != null && !e.equals(normal)) to.add(newName, e);
+	}
+
 	private static Config read(Path file) {
 		try (Reader r = Files.newBufferedReader(file)) {
 			JsonObject o = GSON.fromJson(r, JsonObject.class);
 			upgradeName(o);
+			upgradeMusic(o);
 			return GSON.fromJson(o, Config.class);
 		} catch (Exception e) {
 			Skymochi.LOGGER.warn("Could not read {}, using defaults", file, e);
@@ -501,11 +522,13 @@ public class Config {
 		if (alerts == null) alerts = new Alerts();
 		if (prices == null) prices = new Prices();
 		if (music == null) music = new Music();
-		music.coverSize = Math.clamp(music.coverSize, 30, 90);
-		music.width = Math.clamp(music.width, 130, 320);
-		music.lyricLines = Math.clamp(music.lyricLines, 1, 7);
-		music.lyricMotion = Math.clamp(music.lyricMotion, 0, 2);
+		music.show = Math.clamp(music.show, 0, 2);
 		music.lyricShift = Math.clamp(music.lyricShift, -3000, 3000);
+		if (music.look == null) music.look = new PlayerLook();
+		music.look.clamp();
+		if (music.kept == null) music.kept = new ArrayList<>();
+		music.kept.removeIf(l -> l == null);
+		music.kept.forEach(PlayerLook::clamp);
 		session.idleSeconds = Math.clamp(session.idleSeconds, 15, 600);
 		zoom.percent = Math.clamp(zoom.percent, 110, 1000);
 		if (zoom.key == null) zoom.key = "key.keyboard.unknown";

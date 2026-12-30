@@ -21,6 +21,8 @@ public final class Theme {
 	public static final Map<String, String> FONTS = new LinkedHashMap<>();
 	public static final Map<String, Consumer<Look>> PRESETS = new LinkedHashMap<>();
 
+	/** Used instead of the font of the menu while it is not empty. */
+	private static String otherFont = "";
 	private static String styleFor;
 	private static Style style = Style.EMPTY;
 
@@ -142,8 +144,24 @@ public final class Theme {
 
 	// ---- text ----
 
-	private static Style style() {
-		String id = look().font;
+	/** Which font text gets now. */
+	public static String fontId() {
+		return otherFont.isEmpty() ? look().font : otherFont;
+	}
+
+	/** Gives everything that {@code draw} writes and measures another font, or the usual one when it is empty. */
+	public static void withFont(String font, Runnable draw) {
+		String before = otherFont;
+		otherFont = font;
+		try {
+			draw.run();
+		} finally {
+			otherFont = before;
+		}
+	}
+
+	public static Style style() {
+		String id = fontId();
 		if (!id.equals(styleFor)) {
 			styleFor = id;
 			Identifier parsed = Identifier.tryParse(id);
