@@ -127,8 +127,6 @@ final class HeldItemTab extends Tab {
 			l.by = by;
 			l.key = key;
 			l.name = name;
-			// It starts the way it looks now.
-			l.pose = Config.get().held.hand.copy();
 			looks.add(l);
 		}
 		chosen = l;
@@ -148,11 +146,19 @@ final class HeldItemTab extends Tab {
 		return mc.player == null ? ItemStack.EMPTY : mc.player.getMainHandItem();
 	}
 
+	/** Says so when the sliders are for something else than what you see. */
+	private static String about(Config.Held c) {
+		Config.ItemLook own = ItemKinds.look(inHand());
+		if (chosen == null) return own == null || own.pose.normal() ? "The sliders below change this" : "What you hold also has its own look on top";
+		if (inHand().isEmpty() || own == chosen) return "This comes on top of every item";
+		return chosen.on ? "Not for what you hold now, so you won't see it" : "This look is off, so you won't see it";
+	}
+
 	private static void which(List<Rows.Row> rows, Config.Held c, MainScreen screen) {
 		rows.add(Parts.section("Which items"));
 		List<String> names = new ArrayList<>(List.of("Every item"));
 		c.looks.forEach(l -> names.add(title(l)));
-		rows.add(new Rows.Dropdown("Settings for", "The sliders below change this", () -> names, () -> c.looks.indexOf(chosen) + 1, v -> {
+		rows.add(new Rows.Dropdown(() -> about(c), "Settings for", () -> names, () -> c.looks.indexOf(chosen) + 1, v -> {
 			chosen = v == 0 ? null : c.looks.get(v - 1);
 			screen.refresh();
 		}).input());
