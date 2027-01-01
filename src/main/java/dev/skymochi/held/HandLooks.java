@@ -22,7 +22,6 @@ public final class HandLooks {
 			h.hand.y = -4;
 			h.empty.size = 80;
 			h.swingFollowsSize = true;
-			h.sameInHand = false;
 		});
 		MAKE.put("Tiny", h -> {
 			h.hand.size = 45;
@@ -30,7 +29,6 @@ public final class HandLooks {
 			h.hand.y = -8;
 			h.empty.size = 60;
 			h.swingFollowsSize = true;
-			h.sameInHand = false;
 		});
 		MAKE.put("Old 1.8", h -> {
 			h.hand.x = -3;
@@ -38,7 +36,6 @@ public final class HandLooks {
 			h.hand.z = -3;
 			h.noHitDip = true;
 			h.block = true;
-			h.sameInHand = false;
 		});
 		MAKE.put("Steady", h -> {
 			h.sway = 0;

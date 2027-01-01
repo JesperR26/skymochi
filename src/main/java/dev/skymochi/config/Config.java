@@ -327,9 +327,26 @@ public class Config {
 				k.held.clamp();
 			}
 		}
+
+		/**
+		 * Before version 24 the look of an item replaced the one for every item, so a look that was never changed kept
+		 * that item normal whatever you did. The small ready-made hands also left out the hand of your character.
+		 */
+		void upgrade() {
+			clamp();
+			for (ItemLook l : looks) {
+				if (!l.pose.normal()) l.pose = l.pose.from(hand);
+			}
+			everywhere();
+			kept.forEach(k -> k.held.everywhere());
+		}
+
+		private void everywhere() {
+			if (body.size == 100 && !body.turned()) sameInHand = true;
+		}
 	}
 
-	/** How one item, or every item of a kind, looks in your hand. */
+	/** How one item, or every item of a kind, looks in your hand. This comes on top of the look for every item. */
 	public static class ItemLook {
 		/** The SkyBlock id, or the one of the game when it has none. */
 		public static final int ITEM = 0;
@@ -384,6 +401,51 @@ public class Config {
 			p.yaw = yaw;
 			p.pitch = pitch;
 			p.roll = roll;
+			return p;
+		}
+
+		/** Whether this changes nothing. */
+		public boolean normal() {
+			return size == 100 && x == 0 && y == 0 && z == 0 && !turned();
+		}
+
+		private boolean turned() {
+			return yaw != 0 || pitch != 0 || roll != 0;
+		}
+
+		/** This one with another on top. */
+		public HeldPose with(HeldPose more) {
+			HeldPose p = new HeldPose();
+			p.size = Math.max(1, Math.round(size * more.size / 100.0F));
+			p.x = x + more.x;
+			p.y = y + more.y;
+			p.z = z + more.z;
+			p.yaw = yaw + more.yaw;
+			p.pitch = pitch + more.pitch;
+			p.roll = roll + more.roll;
+			return p;
+		}
+
+		/** What has to come on top of another one to end up with this one. */
+		private HeldPose from(HeldPose rest) {
+			HeldPose p = new HeldPose();
+			p.size = Math.round(size * 100.0F / rest.size);
+			p.x = x - rest.x;
+			p.y = y - rest.y;
+			p.z = z - rest.z;
+			p.yaw = Math.floorMod(yaw - rest.yaw + 180, 360) - 180;
+			p.pitch = Math.floorMod(pitch - rest.pitch + 180, 360) - 180;
+			p.roll = Math.floorMod(roll - rest.roll + 180, 360) - 180;
+			p.clamp();
+			return p;
+		}
+
+		/** The same for the other hand. */
+		public HeldPose mirrored() {
+			HeldPose p = copy();
+			p.x = -x;
+			p.yaw = -yaw;
+			p.roll = -roll;
 			return p;
 		}
 
@@ -533,7 +595,8 @@ public class Config {
 			if (look != null && "Skymochi".equals(look.prefix)) look.prefix = "SkyMochi";
 			if (pets != null && "Combat".equals(pets.skill)) pets.skill = "";
 		}
-		version = 23;
+		if (version < 24 && held != null) held.upgrade();
+		version = 24;
 	}
 
 	/** Names had one of six styles with two colors before version 22. */

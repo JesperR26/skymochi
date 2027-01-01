@@ -2,6 +2,11 @@
 
 Each version starts with a line like `## 2.5.0`. The points under it are shown on the GitHub release and in the "Update available" note in the game, so keep them short.
 
+## 2.8.1
+
+- Held Item: what you set for every item now also works on items with their own look, such as all swords. An own look comes on top
+- Held Item: the ready-made hands also change the item in your character's hand in F5
+
 ## 2.8.0
 
 - New World pages: your own size for players, NPCs, mobs, bosses and dropped items, rules for one player or mob, name tags, hiding players, and less fire, pumpkin or water on your screen

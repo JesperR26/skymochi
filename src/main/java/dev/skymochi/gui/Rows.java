@@ -509,7 +509,12 @@ public final class Rows {
 		private IntUnaryOperator color;
 
 		public Dropdown(String label, String desc, Supplier<List<String>> options, IntSupplier get, IntConsumer set) {
-			super(label, fixed(desc));
+			this(fixed(desc), label, options, get, set);
+		}
+
+		/** For a description that changes. It comes first, so that null can only mean no description. */
+		public Dropdown(Supplier<String> desc, String label, Supplier<List<String>> options, IntSupplier get, IntConsumer set) {
+			super(label, desc);
 			this.options = options;
 			this.get = get;
 			this.set = set;

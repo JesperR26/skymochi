@@ -37,12 +37,15 @@ public final class HeldItems {
 		return entity == Minecraft.getInstance().player;
 	}
 
-	/** The look of an item: its own when it has one, otherwise that of the hand it is in. */
+	/** The look of an item: that of the hand it is in, with its own on top when it has one. */
 	private static Config.HeldPose pose(ItemStack stack, InteractionHand hand) {
 		Config.Held c = c();
+		boolean apart = hand == InteractionHand.OFF_HAND && !c.offSame;
+		Config.HeldPose rest = apart ? c.off : c.hand;
 		Config.ItemLook own = c == GAME ? null : ItemKinds.look(stack);
-		if (own != null) return own.pose;
-		return hand == InteractionHand.OFF_HAND && !c.offSame ? c.off : c.hand;
+		if (own == null) return rest;
+		// An own look is mirrored in the other hand, see below. What that hand has for itself is not.
+		return (apart ? rest.mirrored() : rest).with(own.pose);
 	}
 
 	/** The other hand shows the same thing the other way around, unless it has its own look. */

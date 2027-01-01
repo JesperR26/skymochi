@@ -1,6 +1,8 @@
 package dev.skymochi.test;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.sun.net.httpserver.HttpServer;
 import dev.skymochi.config.Config;
@@ -58,16 +60,19 @@ import dev.skymochi.world.Shape;
 import dev.skymochi.world.Shapes;
 import dev.skymochi.world.WorldCommands;
 import dev.skymochi.zoom.Zoom;
+import java.awt.image.BufferedImage;
 import java.lang.reflect.Field;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -133,6 +138,11 @@ public class SkymochiClientTest implements FabricClientGameTest {
 			if (part.equals("held")) {
 				thirdPerson();
 				heldItem();
+				heldFromFile();
+				return;
+			}
+			if (part.equals("held-file")) {
+				heldFromFile();
 				return;
 			}
 			if (part.equals("hands")) {
@@ -161,6 +171,7 @@ public class SkymochiClientTest implements FabricClientGameTest {
 				zoom();
 				thirdPerson();
 				heldItem();
+				heldFromFile();
 				hands();
 				overlays();
 				others();
@@ -1226,6 +1237,82 @@ public class SkymochiClientTest implements FabricClientGameTest {
 		check(c.computeOnClient(mc -> Config.get().held.hand.size == 100 && Config.get().held.hand.roll == 0 && Config.get().held.sameInHand), "everything goes back");
 		c.setScreen(() -> null);
 		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+	}
+
+	/**
+	 * Settings a player had in 2.8.0: a ready-made hand, and a look for all swords that was never changed.
+	 * The sword then looked like nothing was set, in every view.
+	 */
+	private void heldFromFile() {
+		// A sword that looks like a block, because you hardly see a real one from behind.
+		hold(c.computeOnClient(mc -> FakeSkyblock.item(Items.DIAMOND_BLOCK, "§dHeroic Hyperion", "§7Damage: §c+260", "", "§d§lMYTHIC DUNGEON SWORD")));
+		c.runOnClient(mc -> {
+			JsonObject o = Config.GSON.toJsonTree(Config.get()).getAsJsonObject();
+			o.addProperty("version", 23);
+			o.add("held", JsonParser.parseString("""
+				{"on":true,"hand":{"size":45,"x":8,"y":-8},"body":{"size":100},"sameInHand":false,"empty":{"size":60},"swingFollowsSize":true,
+				"looks":[{"on":true,"by":1,"key":"SWORD","name":"Swords","pose":{"size":100}}]}"""));
+			Config.write(Config.dir().resolve("config.json"), o);
+			Config.load();
+			// The one in the corner would hide whether the one in the hand changes.
+			Config.get().heldItemInThirdPerson = false;
+		});
+		// The name of the item fades away first.
+		c.waitTicks(60);
+		for (CameraType type : CameraType.values()) {
+			c.runOnClient(mc -> {
+				mc.options.setCameraType(type);
+				mc.gui.hud.getChat().clearMessages(true);
+			});
+			c.waitTicks(5);
+			String name = "held-file-" + type.name().toLowerCase(Locale.ROOT).replace('_', '-');
+			Path mine = c.takeScreenshot(name);
+			c.runOnClient(mc -> Config.get().held.on = false);
+			c.waitTicks(3);
+			Path game = c.takeScreenshot(name + "-game");
+			c.waitTicks(3);
+			int noise = different(game, c.takeScreenshot(name + "-game-again"), type);
+			c.runOnClient(mc -> Config.get().held.on = true);
+			int change = different(mine, game, type);
+			System.out.println(type + " changes " + change + " pixels, by itself " + noise);
+			check(change > 100 + noise, "the settings from 2.8.0 work in " + type);
+		}
+		c.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+		c.setScreen(() -> new MainScreen(null, "Held Item"));
+		c.waitTicks(10);
+		c.runOnClient(mc -> Config.get().held.looks.getFirst().pose.roll = 40);
+		scrollTo("WHICH ITEMS");
+		shot("held-file-page");
+		slide("Size", 30, "held-file-sliding");
+		check(c.computeOnClient(mc -> Config.get().held.hand.size) > 100, "the slider is for every item");
+		c.setScreen(() -> null);
+		c.runOnClient(mc -> {
+			Config.get().held = new Config.Held();
+			Config.get().heldItemInThirdPerson = true;
+		});
+	}
+
+	/** How many pixels differ around the item. */
+	private static int different(Path a, Path b, CameraType type) {
+		try {
+			BufferedImage one = ImageIO.read(a.toFile());
+			BufferedImage two = ImageIO.read(b.toFile());
+			int w = one.getWidth();
+			int h = one.getHeight();
+			boolean first = type == CameraType.FIRST_PERSON;
+			int n = 0;
+			for (int y = h / 4; y < h * 4 / 5; y++) {
+				for (int x = w * (first ? 55 : 40) / 100; x < w * (first ? 87 : 60) / 100; x++) {
+					int p = one.getRGB(x, y);
+					int q = two.getRGB(x, y);
+					int d = Math.abs((p >> 16 & 255) - (q >> 16 & 255)) + Math.abs((p >> 8 & 255) - (q >> 8 & 255)) + Math.abs((p & 255) - (q & 255));
+					if (d > 60) n++;
+				}
+			}
+			return n;
+		} catch (IOException e) {
+			throw new java.io.UncheckedIOException(e);
+		}
 	}
 
 	private void everyCamera(String name) {

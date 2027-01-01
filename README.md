@@ -62,7 +62,7 @@ Type anywhere in the menu to search every setting. Sections fold, a changed sett
 
 **Gear, World and Look**
 - **Loadouts and Armor HUD**: the original features. Choose the two loadouts by their place in the menu; they can have any name.
-- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Start from five ready-made hands and keep your own. One item, a kind of items (all swords) or everything with a word in its name can have its own look, and so can your other hand and your empty hand. The menu makes room while you drag a slider, so you see the item change.
+- **Held Item**: change the size, place and rotation of what you hold, in first person and in F5. Start from five ready-made hands and keep your own. One item, a kind of items (all swords) or everything with a word in its name can have its own look on top of that, and so can your other hand and your empty hand. The menu makes room while you drag a slider, so you see the item change.
 - **Swing**: slower or faster, stronger or weaker in every direction, as a swing or a stab, with or without Haste, and what a second click does. Switch it off, for shortbows only if you like. Block with your sword like in 1.8, also while you hit.
 - **Camera**: Etherwarp zooms in while you aim. In F5 you choose how far away the camera is (hold Alt and scroll), which views you get and when there is a crosshair.
 - **Sizes**: how big you, other players, NPCs, monsters, neutral mobs, animals, bosses, armor stands and dropped items look to you. Bosses, NPCs and player-shaped mobs on SkyBlock are recognized by themselves, and floating names move along with their mob. Dropped items can lie on the ground.
